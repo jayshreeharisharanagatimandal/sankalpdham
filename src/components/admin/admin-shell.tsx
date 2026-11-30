@@ -20,10 +20,18 @@ export function AdminShell({
   return (
     <div className="admin-shell">
       <aside className="admin-sidebar">
-        <Link className="admin-brand" href="/admin">
-          <span>S</span>
-          <strong>Sankalpdham</strong>
-        </Link>
+        <div className="admin-sidebar-top">
+          <Link className="admin-brand" href="/admin">
+            <strong>Sankalpdham</strong>
+          </Link>
+          <form
+            action="/api/admin/auth/logout"
+            className="admin-logout-mobile"
+            method="post"
+          >
+            <button type="submit">Sign out</button>
+          </form>
+        </div>
         <p className="admin-nav-label">WORKSPACE</p>
         <nav className="admin-nav" aria-label="Admin navigation">
           {perms.has("dashboard.view") ? (
@@ -31,7 +39,7 @@ export function AdminShell({
               className={activePath === "/admin" ? "selected" : undefined}
               href="/admin"
             >
-              <span>◫</span> Overview
+              Overview
             </Link>
           ) : null}
           {perms.has("data_entry.view") ? (
@@ -41,7 +49,7 @@ export function AdminShell({
               }
               href="/admin/data-entry"
             >
-              <span>✎</span> Data Entry
+              Data Entry
             </Link>
           ) : null}
           {perms.has("users.read") ? (
@@ -49,7 +57,7 @@ export function AdminShell({
               className={activePath === "/admin/users" ? "selected" : undefined}
               href="/admin/users"
             >
-              <span>♙</span> Users
+              Users
             </Link>
           ) : null}
           {perms.has("roles.manage") ? (
@@ -57,7 +65,7 @@ export function AdminShell({
               className={activePath === "/admin/roles" ? "selected" : undefined}
               href="/admin/roles"
             >
-              <span>◇</span> Roles &amp; permissions
+              Roles &amp; permissions
             </Link>
           ) : null}
         </nav>
@@ -66,7 +74,7 @@ export function AdminShell({
           className="admin-logout"
           method="post"
         >
-          <button type="submit">↗ &nbsp; Sign out</button>
+          <button type="submit">Sign out</button>
         </form>
       </aside>
       <main className="admin-content">
@@ -79,7 +87,6 @@ export function AdminShell({
               <strong>{session.email}</strong>
               <small>{session.roleName}</small>
             </span>
-            <b>{session.email.slice(0, 1).toUpperCase() || "A"}</b>
           </div>
         </header>
         <div className="admin-dashboard">{children}</div>

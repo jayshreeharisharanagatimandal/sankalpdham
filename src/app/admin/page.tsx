@@ -33,7 +33,6 @@ export default async function AdminPage() {
       <section className="admin-summary">
         {perms.has("data_entry.view") ? (
           <article>
-            <span className="summary-icon">✎</span>
             <small>DATA ENTRY</small>
             <h2>
               <Link href="/admin/data-entry">Open Data Entry</Link>
@@ -47,7 +46,6 @@ export default async function AdminPage() {
         ) : null}
         {perms.has("users.read") ? (
           <article>
-            <span className="summary-icon">♙</span>
             <small>USER MANAGEMENT</small>
             <h2>
               <Link href="/admin/users">Manage Users</Link>
@@ -60,7 +58,6 @@ export default async function AdminPage() {
           </article>
         ) : null}
         <article>
-          <span className="summary-icon">◇</span>
           <small>YOUR ACCESS</small>
           <h2>{session.roleName}</h2>
           <p>{session.permissions.length} permissions enabled for your role.</p>
