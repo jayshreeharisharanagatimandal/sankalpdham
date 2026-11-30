@@ -34,18 +34,17 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   // Colour of the phone's browser bar.
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#fdfaf6" },
-    { media: "(prefers-color-scheme: dark)", color: "#170d08" },
-  ],
+  themeColor: "#fdfaf6",
 };
 
-const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem("sankalpdham-theme");if(t==="light"||t==="dark"){document.documentElement.dataset.theme=t;}}catch(e){}})();`;
+// Light by default. "dark" forces dark; "auto" follows the phone's own setting.
+const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem("sankalpdham-theme");var d=document.documentElement;if(t==="dark"){d.dataset.theme="dark";}else if(t==="auto"){delete d.dataset.theme;}else{d.dataset.theme="light";}}catch(e){}})();`;
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   const lang = await getLang();
   return (
     <html
+      data-theme="light"
       lang={lang}
       suppressHydrationWarning
       className={`${hanken.variable} ${balooBhai.variable} ${notoDevanagari.variable} ${geistMono.variable} h-full antialiased`}

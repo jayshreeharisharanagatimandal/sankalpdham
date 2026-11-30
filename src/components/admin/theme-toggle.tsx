@@ -18,24 +18,25 @@ function subscribe(callback: () => void) {
   };
 }
 
+/** Light unless the person picked Dark or Auto (follow the phone). */
 function getSnapshot(): ThemeMode {
   try {
     const val = window.localStorage.getItem(STORAGE_KEY);
-    if (val === "light" || val === "dark") return val;
+    if (val === "light" || val === "dark" || val === "auto") return val;
   } catch {
     // ignore storage errors
   }
-  return "auto";
+  return "light";
 }
 
 function getServerSnapshot(): ThemeMode {
-  return "auto";
+  return "light";
 }
 
 function applyTheme(mode: ThemeMode) {
   try {
     if (mode === "auto") {
-      window.localStorage.removeItem(STORAGE_KEY);
+      window.localStorage.setItem(STORAGE_KEY, "auto");
       delete document.documentElement.dataset.theme;
     } else {
       window.localStorage.setItem(STORAGE_KEY, mode);
