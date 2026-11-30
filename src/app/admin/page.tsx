@@ -48,6 +48,18 @@ export default async function AdminPage() {
       {/* Quick access */}
       <div className="admin-section-label">Quick access</div>
       <div className="admin-section-grid">
+        {perms.has("analytics.view") && (
+          <div className="admin-card">
+            <h2 className="admin-card-title">Analytics</h2>
+            <p className="admin-card-desc">
+              Compare income and expenses side by side with date duration and mode filters.
+            </p>
+            <Link className="admin-btn-primary" href="/admin/analytics"
+              style={{ display: "inline-flex", textDecoration: "none" }}>
+              Open Analytics
+            </Link>
+          </div>
+        )}
         {perms.has("donations.view") && (
           <div className="admin-card">
             <h2 className="admin-card-title">Donations</h2>

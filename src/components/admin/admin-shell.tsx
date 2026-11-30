@@ -5,16 +5,24 @@ import { ThemeToggle } from "@/components/admin/theme-toggle";
 
 type AdminShellProps = {
   session: AdminSession;
-  activePath: "/admin" | "/admin/data-entry" | "/admin/donations" | "/admin/expenses" | "/admin/users" | "/admin/roles";
+  activePath:
+    | "/admin"
+    | "/admin/analytics"
+    | "/admin/data-entry"
+    | "/admin/donations"
+    | "/admin/expenses"
+    | "/admin/users"
+    | "/admin/roles";
   title: string;
   children: ReactNode;
 };
 
 const NAV_ITEMS = [
   { href: "/admin" as const, label: "Overview", perm: "dashboard.view" },
-  { href: "/admin/data-entry" as const, label: "Data Entry", perm: "data_entry.view" },
+  { href: "/admin/analytics" as const, label: "Analytics", perm: "analytics.view" },
   { href: "/admin/donations" as const, label: "Donations", perm: "donations.view" },
   { href: "/admin/expenses" as const, label: "Expenses", perm: "expenses.view" },
+  { href: "/admin/data-entry" as const, label: "Data Entry", perm: "data_entry.view" },
   { href: "/admin/users" as const, label: "Users", perm: "users.read" },
   { href: "/admin/roles" as const, label: "Roles & Permissions", perm: "roles.manage" },
 ] satisfies { href: AdminShellProps["activePath"]; label: string; perm: string }[];
@@ -46,6 +54,9 @@ export function AdminShell({ session, activePath, title, children }: AdminShellP
         </nav>
 
         <div className="admin-sidebar-footer">
+          <div style={{ marginBottom: 10 }}>
+            <ThemeToggle />
+          </div>
           <div className="admin-sidebar-user">
             <strong>{session.email}</strong>
             <small>{session.roleName}</small>
