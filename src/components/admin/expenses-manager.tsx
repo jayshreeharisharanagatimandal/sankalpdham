@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { compressImageToMaxBytes } from "@/lib/image-compress";
 
 type Expense = {
   id: string;
@@ -30,18 +31,20 @@ export function ExpensesManager({ canWrite }: { canWrite: boolean }) {
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [uploading, setUploading] = useState(false);
+  const [compressing, setCompressing] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   /* form state */
   const [description, setDescription] = useState("");
   const [amount, setAmount] = useState("");
   const [expenseAt, setExpenseAt] = useState(new Date().toISOString().slice(0, 10));
-  const [proofPath, setProofPath] = useState<string | null>(null);
-  const [proofUrl, setProofUrl] = useState<string | null>(null);
+  const [proofFile, setProofFile] = useState<File | null>(null);
+  const [proofPreviewUrl, setProofPreviewUrl] = useState<string | null>(null);
   const [proofName, setProofName] = useState<string | null>(null);
+  const [proofSizeKb, setProofSizeKb] = useState<string | null>(null);
   const [proofIsPdf, setProofIsPdf] = useState(false);
 
   const load = useCallback(async () => {
@@ -92,36 +95,39 @@ export function ExpensesManager({ canWrite }: { canWrite: boolean }) {
     if (!file) return;
 
     setError("");
-    setUploading(true);
+    setCompressing(true);
     try {
-      const formData = new FormData();
-      formData.append("file", file);
+      const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+      const preparedFile = isPdf ? file : await compressImageToMaxBytes(file, 50 * 1024);
 
-      const res = await fetch("/api/admin/expenses/upload", {
-        method: "POST",
-        body: formData,
-      });
-      const json = (await res.json()) as { path?: string; url?: string; error?: string };
-      if (!res.ok || !json.path || !json.url) {
-        setError(json.error ?? "Failed to upload proof.");
-        return;
+      if (proofPreviewUrl) {
+        URL.revokeObjectURL(proofPreviewUrl);
       }
-      setProofPath(json.path);
-      setProofUrl(json.url);
-      setProofName(file.name);
-      setProofIsPdf(file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf"));
-    } catch {
-      setError("Network error while uploading proof.");
+
+      setProofFile(preparedFile);
+      setProofPreviewUrl(URL.createObjectURL(preparedFile));
+      setProofName(preparedFile.name);
+      setProofSizeKb(`${(preparedFile.size / 1024).toFixed(1)} KB`);
+      setProofIsPdf(isPdf);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not process selected file.");
     } finally {
-      setUploading(false);
+      setCompressing(false);
     }
   }
 
   function clearProof() {
-    setProofPath(null);
-    setProofUrl(null);
+    if (proofPreviewUrl) {
+      URL.revokeObjectURL(proofPreviewUrl);
+    }
+    setProofFile(null);
+    setProofPreviewUrl(null);
     setProofName(null);
+    setProofSizeKb(null);
     setProofIsPdf(false);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
   }
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
@@ -130,6 +136,26 @@ export function ExpensesManager({ canWrite }: { canWrite: boolean }) {
     setMessage("");
     setSubmitting(true);
     try {
+      let uploadedPath: string | null = null;
+      let uploadedUrl: string | null = null;
+
+      if (proofFile) {
+        const formData = new FormData();
+        formData.append("file", proofFile);
+
+        const uploadRes = await fetch("/api/admin/expenses/upload", {
+          method: "POST",
+          body: formData,
+        });
+        const uploadJson = (await uploadRes.json()) as { path?: string; url?: string; error?: string };
+        if (!uploadRes.ok || !uploadJson.path || !uploadJson.url) {
+          setError(uploadJson.error ?? "Failed to upload proof.");
+          return;
+        }
+        uploadedPath = uploadJson.path;
+        uploadedUrl = uploadJson.url;
+      }
+
       const res = await fetch("/api/admin/expenses", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -137,8 +163,8 @@ export function ExpensesManager({ canWrite }: { canWrite: boolean }) {
           description,
           amount: parseFloat(amount),
           expense_at: expenseAt,
-          proof_path: proofPath,
-          proof_url: proofUrl,
+          proof_path: uploadedPath,
+          proof_url: uploadedUrl,
         }),
       });
       const json = (await res.json()) as { error?: string };
@@ -259,20 +285,21 @@ export function ExpensesManager({ canWrite }: { canWrite: boolean }) {
                     <div className="admin-form-field">
                       <label>
                         Proof image / bill{" "}
-                        <span style={{ color: "var(--text-muted)", fontWeight: 400 }}>(optional, max 10 MB)</span>
+                        <span style={{ color: "var(--text-muted)", fontWeight: 400 }}>(optional, images compressed to ≤50 KB)</span>
                       </label>
                       <input
+                        ref={fileInputRef}
                         accept="image/jpeg,image/png,image/webp,image/gif,application/pdf"
-                        disabled={uploading}
+                        disabled={compressing || submitting}
                         onChange={handleFileChange}
                         type="file"
                       />
                     </div>
                   </div>
 
-                  {uploading && <p className="admin-muted">Uploading proof…</p>}
+                  {compressing && <p className="admin-muted">Compressing image…</p>}
 
-                  {proofUrl && (
+                  {proofPreviewUrl && (
                     <div
                       style={{
                         display: "flex",
@@ -288,7 +315,7 @@ export function ExpensesManager({ canWrite }: { canWrite: boolean }) {
                         // eslint-disable-next-line @next/next/no-img-element
                         <img
                           alt={proofName ?? "Expense proof"}
-                          src={proofUrl}
+                          src={proofPreviewUrl}
                           style={{
                             width: 48,
                             height: 48,
@@ -302,10 +329,15 @@ export function ExpensesManager({ canWrite }: { canWrite: boolean }) {
                       )}
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ fontSize: 13, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                          {proofName ?? "Uploaded proof"}
+                          {proofName ?? "Selected proof"}
+                          {proofSizeKb && (
+                            <span style={{ fontWeight: 400, color: "var(--text-muted)", marginLeft: 6 }}>
+                              ({proofSizeKb})
+                            </span>
+                          )}
                         </div>
                         <a
-                          href={proofUrl}
+                          href={proofPreviewUrl}
                           rel="noreferrer"
                           style={{ fontSize: 12, color: "var(--accent)", textDecoration: "underline" }}
                           target="_blank"
@@ -315,6 +347,7 @@ export function ExpensesManager({ canWrite }: { canWrite: boolean }) {
                       </div>
                       <button
                         className="admin-btn-secondary"
+                        disabled={submitting}
                         onClick={clearProof}
                         style={{ height: 30, fontSize: 12 }}
                         type="button"
@@ -325,8 +358,8 @@ export function ExpensesManager({ canWrite }: { canWrite: boolean }) {
                   )}
 
                   <div>
-                    <button className="admin-btn-primary" disabled={submitting || uploading} type="submit">
-                      {submitting ? "Saving…" : uploading ? "Waiting for upload…" : "Save expense"}
+                    <button className="admin-btn-primary" disabled={submitting || compressing} type="submit">
+                      {submitting ? "Saving…" : compressing ? "Compressing…" : "Save expense"}
                     </button>
                   </div>
                 </form>

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { hasAdminPermission } from "@/lib/auth/admin";
+import { deleteFromCloudinary } from "@/lib/cloudinary";
 import { createAdminClient, recordAuditLog } from "@/lib/supabase/admin";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -19,7 +20,11 @@ export async function DELETE(
   // Delete storage proof if present
   const { data: row } = await admin.from("expenses").select("proof_path").eq("id", id).maybeSingle();
   if (row?.proof_path) {
-    await admin.storage.from("expense-proofs").remove([row.proof_path]);
+    if (row.proof_path.startsWith("cloudinary:")) {
+      await deleteFromCloudinary(row.proof_path).catch(() => undefined);
+    } else {
+      await admin.storage.from("expense-proofs").remove([row.proof_path]);
+    }
   }
 
   const { error } = await admin.from("expenses").delete().eq("id", id);
