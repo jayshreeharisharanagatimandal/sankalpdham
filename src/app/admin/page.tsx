@@ -15,91 +15,132 @@ export default async function AdminPage() {
 
   return (
     <AdminShell activePath="/admin" session={session} title="Overview">
-      <div className="admin-heading">
-        <div>
-          <p className="admin-eyebrow">YOUR WORKSPACE</p>
-          <h1>Admin overview</h1>
-          <p>Welcome back. Showing modules available to your role.</p>
+      <div className="admin-page-header">
+        <div className="admin-page-title-group">
+          <span className="admin-page-eyebrow">Your workspace</span>
+          <h1 className="admin-page-title">Overview</h1>
+          <p className="admin-page-desc">Welcome back, {session.email}</p>
         </div>
-        <span className="admin-date">
-          {new Intl.DateTimeFormat("en", {
+        <span style={{ fontSize: 13, color: "var(--text-muted)" }}>
+          {new Intl.DateTimeFormat("en-IN", {
             weekday: "short",
-            month: "short",
             day: "numeric",
+            month: "short",
             year: "numeric",
           }).format(new Date())}
         </span>
       </div>
-      <section className="admin-summary">
-        {perms.has("data_entry.view") ? (
-          <article>
-            <small>DATA ENTRY</small>
-            <h2>
-              <Link href="/admin/data-entry">Open Data Entry</Link>
-            </h2>
-            <p>
+
+      {/* Stats */}
+      <div className="admin-stats-grid">
+        <div className="admin-stat-card">
+          <span className="admin-stat-label">Role</span>
+          <span className="admin-stat-value" style={{ fontSize: 18 }}>{session.roleName}</span>
+          <span className="admin-stat-sub">Your admin access level</span>
+        </div>
+        <div className="admin-stat-card">
+          <span className="admin-stat-label">Permissions</span>
+          <span className="admin-stat-value">{session.permissions.length}</span>
+          <span className="admin-stat-sub">Capabilities enabled</span>
+        </div>
+      </div>
+
+      {/* Quick access */}
+      <div className="admin-section-label">Quick access</div>
+      <div className="admin-section-grid">
+        {perms.has("donations.view") && (
+          <div className="admin-card">
+            <h2 className="admin-card-title">Donations</h2>
+            <p className="admin-card-desc">
+              {perms.has("donations.write")
+                ? "Record donor contributions and receipts."
+                : "View recorded donations (read-only)."}
+            </p>
+            <Link className="admin-btn-primary" href="/admin/donations"
+              style={{ display: "inline-flex", textDecoration: "none" }}>
+              Open Donations
+            </Link>
+          </div>
+        )}
+        {perms.has("expenses.view") && (
+          <div className="admin-card">
+            <h2 className="admin-card-title">Expenses</h2>
+            <p className="admin-card-desc">
+              {perms.has("expenses.write")
+                ? "Log expenses and upload bill or receipt proof."
+                : "View recorded expenses (read-only)."}
+            </p>
+            <Link className="admin-btn-primary" href="/admin/expenses"
+              style={{ display: "inline-flex", textDecoration: "none" }}>
+              Open Expenses
+            </Link>
+          </div>
+        )}
+        {perms.has("data_entry.view") && (
+          <div className="admin-card">
+            <h2 className="admin-card-title">Data Entry</h2>
+            <p className="admin-card-desc">
               {perms.has("data_entry.write")
                 ? "Create and update project records."
-                : "View project records."}
+                : "View project records (read-only)."}
             </p>
-          </article>
-        ) : null}
-        {perms.has("users.read") ? (
-          <article>
-            <small>USER MANAGEMENT</small>
-            <h2>
-              <Link href="/admin/users">Manage Users</Link>
-            </h2>
-            <p>
+            <Link className="admin-btn-primary" href="/admin/data-entry"
+              style={{ display: "inline-flex", textDecoration: "none" }}>
+              Open Data Entry
+            </Link>
+          </div>
+        )}
+        {perms.has("users.read") && (
+          <div className="admin-card">
+            <h2 className="admin-card-title">Users</h2>
+            <p className="admin-card-desc">
               {perms.has("users.manage")
-                ? "Create accounts, assign roles, and toggle status."
-                : "View user directory and assigned roles."}
+                ? "Create accounts, assign roles, enable or disable users."
+                : "View the user directory and assigned roles."}
             </p>
-          </article>
-        ) : null}
-        <article>
-          <small>YOUR ACCESS</small>
-          <h2>{session.roleName}</h2>
-          <p>{session.permissions.length} permissions enabled for your role.</p>
-        </article>
-      </section>
-      <section className="admin-panels">
-        <article className="admin-card-white">
-          <h2>Role-based access</h2>
-          <p className="admin-muted">
-            Your interface and API access are restricted to the permissions
-            assigned to <strong>{session.roleName}</strong>.
-          </p>
-          {perms.has("roles.manage") ? (
-            <p style={{ marginTop: 12 }}>
-              <Link className="admin-text-link" href="/admin/roles">
-                Configure roles &amp; permissions →
-              </Link>
+            <Link className="admin-btn-primary" href="/admin/users"
+              style={{ display: "inline-flex", textDecoration: "none" }}>
+              Manage Users
+            </Link>
+          </div>
+        )}
+        {perms.has("roles.manage") && (
+          <div className="admin-card">
+            <h2 className="admin-card-title">Roles & Permissions</h2>
+            <p className="admin-card-desc">
+              Create roles, define permissions, and control what each role can access.
             </p>
-          ) : null}
-        </article>
-        <article className="admin-account-panel">
-          <h2>Account details</h2>
-          <p>Your current admin identity</p>
-          <dl>
-            <div>
-              <dt>Email address</dt>
-              <dd>{session.email}</dd>
-            </div>
-            <div>
-              <dt>Assigned role</dt>
-              <dd>{session.roleName}</dd>
-            </div>
-            <div>
-              <dt>Account status</dt>
-              <dd className="account-active">● Active</dd>
-            </div>
-          </dl>
-        </article>
-      </section>
+            <Link className="admin-btn-primary" href="/admin/roles"
+              style={{ display: "inline-flex", textDecoration: "none" }}>
+              Manage Roles
+            </Link>
+          </div>
+        )}
+      </div>
+
+      {/* Account details */}
+      <div className="admin-account-panel">
+        <h2>Account details</h2>
+        <p>Your current admin identity</p>
+        <dl className="admin-dl">
+          <div className="admin-dl-row">
+            <dt className="admin-dl-dt">Email</dt>
+            <dd className="admin-dl-dd">{session.email}</dd>
+          </div>
+          <div className="admin-dl-row">
+            <dt className="admin-dl-dt">Role</dt>
+            <dd className="admin-dl-dd">{session.roleName}</dd>
+          </div>
+          <div className="admin-dl-row">
+            <dt className="admin-dl-dt">Status</dt>
+            <dd className="admin-dl-dd"><span className="badge badge-green">Active</span></dd>
+          </div>
+        </dl>
+      </div>
+
       <footer className="admin-footer">
         <span>Sankalpdham Admin</span>
-        <span>Local Supabase · Secured RBAC</span>
+        <span>Secured RBAC · Local Supabase</span>
       </footer>
     </AdminShell>
   );

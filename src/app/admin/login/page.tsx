@@ -12,15 +12,16 @@ export default async function AdminLoginPage() {
   if (!isSupabasePublicConfigConfigured()) {
     return (
       <main className="admin-auth-page">
-        <section className="admin-auth-card">
-          <div className="admin-brand"><span>S</span><strong>Sankalpdham</strong></div>
-          <p className="admin-eyebrow">LOCAL SETUP REQUIRED</p>
-          <h1>Connect to local Supabase</h1>
-          <p className="admin-auth-copy">
-            Add the local Supabase API URL and publishable key to{" "}
-            <code>.env.local</code>, then restart the app.
+        <div className="admin-auth-card">
+          <div className="admin-auth-logo">
+            <div className="admin-auth-logo-mark">S</div>
+            <span className="admin-auth-logo-name">Sankalpdham</span>
+          </div>
+          <h1 className="admin-auth-title">Setup required</h1>
+          <p className="admin-auth-sub">
+            Add your Supabase URL and keys to <code>.env.local</code>, then restart the app.
           </p>
-        </section>
+        </div>
       </main>
     );
   }
@@ -30,9 +31,15 @@ export default async function AdminLoginPage() {
 
   return (
     <main className="admin-auth-page">
-      <section className="admin-auth-card">
+      <div className="admin-auth-card">
+        <div className="admin-auth-logo">
+          <div className="admin-auth-logo-mark">S</div>
+          <span className="admin-auth-logo-name">Sankalpdham</span>
+        </div>
+        <h1 className="admin-auth-title">Admin sign in</h1>
+        <p className="admin-auth-sub">Authorized administrators only.</p>
         <LoginForm />
-      </section>
+      </div>
     </main>
   );
 }

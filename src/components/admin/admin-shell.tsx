@@ -4,92 +4,102 @@ import type { AdminSession } from "@/lib/auth/admin";
 
 type AdminShellProps = {
   session: AdminSession;
-  activePath: "/admin" | "/admin/data-entry" | "/admin/users" | "/admin/roles";
+  activePath: "/admin" | "/admin/data-entry" | "/admin/donations" | "/admin/expenses" | "/admin/users" | "/admin/roles";
   title: string;
   children: ReactNode;
 };
 
-export function AdminShell({
-  session,
-  activePath,
-  title,
-  children,
-}: AdminShellProps) {
+const NAV_ITEMS = [
+  { href: "/admin" as const, label: "Overview", perm: "dashboard.view" },
+  { href: "/admin/data-entry" as const, label: "Data Entry", perm: "data_entry.view" },
+  { href: "/admin/donations" as const, label: "Donations", perm: "donations.view" },
+  { href: "/admin/expenses" as const, label: "Expenses", perm: "expenses.view" },
+  { href: "/admin/users" as const, label: "Users", perm: "users.read" },
+  { href: "/admin/roles" as const, label: "Roles & Permissions", perm: "roles.manage" },
+] satisfies { href: AdminShellProps["activePath"]; label: string; perm: string }[];
+
+export function AdminShell({ session, activePath, title, children }: AdminShellProps) {
   const perms = new Set(session.permissions);
+  const visibleNav = NAV_ITEMS.filter((item) => perms.has(item.perm));
 
   return (
     <div className="admin-shell">
+      {/* ── Desktop sidebar ── */}
       <aside className="admin-sidebar">
-        <div className="admin-sidebar-top">
-          <Link className="admin-brand" href="/admin">
-            <strong>Sankalpdham</strong>
-          </Link>
-          <form
-            action="/api/admin/auth/logout"
-            className="admin-logout-mobile"
-            method="post"
-          >
+        <Link className="admin-brand" href="/admin">
+          <div className="admin-brand-mark">S</div>
+          <span>Sankalpdham</span>
+        </Link>
+
+        <p className="admin-nav-section">Menu</p>
+        <nav className="admin-nav">
+          {visibleNav.map((item) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              className={`admin-nav-item${activePath === item.href ? " active" : ""}`}
+            >
+              {item.label}
+            </Link>
+          ))}
+        </nav>
+
+        <div className="admin-sidebar-footer">
+          <div className="admin-sidebar-user">
+            <strong>{session.email}</strong>
+            <small>{session.roleName}</small>
+          </div>
+          <form action="/api/admin/auth/logout" className="admin-signout-form" method="post">
             <button type="submit">Sign out</button>
           </form>
         </div>
-        <p className="admin-nav-label">WORKSPACE</p>
-        <nav className="admin-nav" aria-label="Admin navigation">
-          {perms.has("dashboard.view") ? (
-            <Link
-              className={activePath === "/admin" ? "selected" : undefined}
-              href="/admin"
-            >
-              Overview
-            </Link>
-          ) : null}
-          {perms.has("data_entry.view") ? (
-            <Link
-              className={
-                activePath === "/admin/data-entry" ? "selected" : undefined
-              }
-              href="/admin/data-entry"
-            >
-              Data Entry
-            </Link>
-          ) : null}
-          {perms.has("users.read") ? (
-            <Link
-              className={activePath === "/admin/users" ? "selected" : undefined}
-              href="/admin/users"
-            >
-              Users
-            </Link>
-          ) : null}
-          {perms.has("roles.manage") ? (
-            <Link
-              className={activePath === "/admin/roles" ? "selected" : undefined}
-              href="/admin/roles"
-            >
-              Roles &amp; permissions
-            </Link>
-          ) : null}
-        </nav>
-        <form
-          action="/api/admin/auth/logout"
-          className="admin-logout"
-          method="post"
-        >
-          <button type="submit">Sign out</button>
-        </form>
       </aside>
+
+      {/* ── Mobile header ── */}
+      <div className="admin-mobile-header">
+        <div className="admin-mobile-header-top">
+          <Link className="admin-brand" href="/admin">
+            <div className="admin-brand-mark">S</div>
+            <span>Sankalpdham</span>
+          </Link>
+          <form action="/api/admin/auth/logout" method="post">
+            <button className="admin-btn-secondary" type="submit" style={{ height: 32, fontSize: 12 }}>
+              Sign out
+            </button>
+          </form>
+        </div>
+        <nav className="admin-mobile-nav">
+          {visibleNav.map((item) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              className={`admin-mobile-nav-item${activePath === item.href ? " active" : ""}`}
+            >
+              {item.label}
+            </Link>
+          ))}
+        </nav>
+      </div>
+
+      {/* ── Content ── */}
       <main className="admin-content">
+        {/* Desktop topbar */}
         <header className="admin-topbar">
-          <span>
-            Workspace <span className="slash">/</span> <strong>{title}</strong>
+          <span className="admin-topbar-breadcrumb">
+            Workspace <span style={{ color: "var(--text-xmuted)", margin: "0 6px" }}>/</span>
+            <strong>{title}</strong>
           </span>
-          <div className="admin-user">
-            <span>
-              <strong>{session.email}</strong>
-              <small>{session.roleName}</small>
-            </span>
+          <div className="admin-topbar-right">
+            <div className="admin-topbar-user">
+              <span className="admin-topbar-email">{session.email}</span>
+              <div className="admin-topbar-avatar">
+                {session.email.slice(0, 1).toUpperCase()}
+              </div>
+            </div>
           </div>
         </header>
-        <div className="admin-dashboard">{children}</div>
+
+        <div className="admin-page">{children}</div>
       </main>
     </div>
   );

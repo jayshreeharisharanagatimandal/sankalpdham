@@ -14,28 +14,24 @@ export default async function AdminDataEntryPage() {
   const canWrite = session.permissions.includes("data_entry.write");
 
   return (
-    <AdminShell
-      activePath="/admin/data-entry"
-      session={session}
-      title="Data Entry"
-    >
-      <div className="admin-heading">
-        <div>
-          <p className="admin-eyebrow">DATA ENTRY</p>
-          <h1>Data entry workspace</h1>
-          <p>
-            Signed in as <strong>{session.roleName}</strong> (
-            {canWrite ? "Read & write access" : "Read-only access"}).
+    <AdminShell activePath="/admin/data-entry" session={session} title="Data Entry">
+      <div className="admin-page-header">
+        <div className="admin-page-title-group">
+          <span className="admin-page-eyebrow">Data Entry</span>
+          <h1 className="admin-page-title">Data Entry Workspace</h1>
+          <p className="admin-page-desc">
+            Signed in as <strong>{session.roleName}</strong> —{" "}
+            {canWrite ? "read & write access" : "read-only access"}.
           </p>
         </div>
       </div>
-      <section className="admin-card-white">
-        <h2>Ready for data entry modules</h2>
+      <div className="admin-card">
+        <h2 className="admin-card-title">Ready for data entry modules</h2>
         <p className="admin-muted">
-          Only users whose role includes <code>data_entry.view</code> can open
-          this page. Write actions require <code>data_entry.write</code>.
+          Only users with the <strong>data_entry.view</strong> permission can access
+          this workspace. Write actions require <strong>data_entry.write</strong>.
         </p>
-      </section>
+      </div>
     </AdminShell>
   );
 }

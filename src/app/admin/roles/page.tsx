@@ -13,16 +13,14 @@ export default async function AdminRolesPage() {
   if (!session.permissions.includes("roles.manage")) redirect("/admin");
 
   return (
-    <AdminShell
-      activePath="/admin/roles"
-      session={session}
-      title="Roles & permissions"
-    >
-      <div className="admin-heading">
-        <div>
-          <p className="admin-eyebrow">ACCESS CONTROL</p>
-          <h1>Roles &amp; permissions</h1>
-          <p>Configure which capabilities each role can access.</p>
+    <AdminShell activePath="/admin/roles" session={session} title="Roles & Permissions">
+      <div className="admin-page-header">
+        <div className="admin-page-title-group">
+          <span className="admin-page-eyebrow">Access Control</span>
+          <h1 className="admin-page-title">Roles & Permissions</h1>
+          <p className="admin-page-desc">
+            Create roles, define permissions, and control what each role can access.
+          </p>
         </div>
       </div>
       <RolesManager canReadAudit={session.permissions.includes("audit.read")} />

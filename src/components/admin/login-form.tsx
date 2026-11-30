@@ -14,7 +14,6 @@ export function LoginForm() {
     event.preventDefault();
     setError("");
     setSubmitting(true);
-
     try {
       const response = await fetch("/api/admin/auth/login", {
         method: "POST",
@@ -22,12 +21,10 @@ export function LoginForm() {
         body: JSON.stringify({ email, password }),
       });
       const result: { error?: string } = await response.json();
-
       if (!response.ok) {
         setError(result.error ?? "Unable to sign in.");
         return;
       }
-
       router.replace("/admin");
       router.refresh();
     } catch {
@@ -39,29 +36,38 @@ export function LoginForm() {
 
   return (
     <form className="admin-login-form" onSubmit={submit}>
-      <label htmlFor="admin-email">Email</label>
-      <input
-        autoComplete="username"
-        id="admin-email"
-        onChange={(event) => setEmail(event.target.value)}
-        placeholder="admin@sankalpdham.local"
-        required
-        type="email"
-        value={email}
-      />
-      <label htmlFor="admin-password">Password</label>
-      <input
-        autoComplete="current-password"
-        id="admin-password"
-        onChange={(event) => setPassword(event.target.value)}
-        placeholder="Password"
-        required
-        type="password"
-        value={password}
-      />
-      {error ? <p className="admin-form-error" role="alert">{error}</p> : null}
-      <button disabled={submitting} type="submit">
-        {submitting ? "Submitting..." : "Submit"}
+      <div className="admin-field">
+        <label htmlFor="admin-email">Email</label>
+        <input
+          autoComplete="username"
+          id="admin-email"
+          onChange={(e) => setEmail(e.target.value)}
+          placeholder="admin@sankalpdham.local"
+          required
+          type="email"
+          value={email}
+        />
+      </div>
+      <div className="admin-field">
+        <label htmlFor="admin-password">Password</label>
+        <input
+          autoComplete="current-password"
+          id="admin-password"
+          onChange={(e) => setPassword(e.target.value)}
+          placeholder="Enter your password"
+          required
+          type="password"
+          value={password}
+        />
+      </div>
+      {error ? <p className="admin-form-error">{error}</p> : null}
+      <button
+        className="admin-btn-primary"
+        disabled={submitting}
+        style={{ marginTop: 4, width: "100%" }}
+        type="submit"
+      >
+        {submitting ? "Signing in…" : "Sign in"}
       </button>
     </form>
   );

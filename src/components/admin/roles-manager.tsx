@@ -9,110 +9,64 @@ type RoleItem = {
   permissions: string[];
   userCount: number;
 };
-
-type PermissionItem = {
-  code: string;
-  description: string;
-};
-
+type PermissionItem = { code: string; description: string };
 type AuditItem = {
-  id: string;
-  action: string;
-  actorEmail: string;
-  targetEmail: string | null;
-  details: Record<string, unknown>;
-  createdAt: string;
+  id: string; action: string; actorEmail: string;
+  targetEmail: string | null; details: Record<string, unknown>; createdAt: string;
 };
 
-const PROTECTED_SUPER_ADMIN_PERMISSIONS = new Set([
-  "dashboard.view",
-  "users.read",
-  "users.manage",
-  "roles.manage",
-]);
-
+const PROTECTED_SUPER = new Set(["dashboard.view","users.read","users.manage","roles.manage"]);
 const CORE_PERMISSIONS = new Set([
-  "dashboard.view",
-  "users.read",
-  "users.manage",
-  "roles.manage",
-  "audit.read",
-  "settings.manage",
-  "data_entry.view",
-  "data_entry.write",
+  "dashboard.view","users.read","users.manage","roles.manage",
+  "audit.read","settings.manage","data_entry.view","data_entry.write",
 ]);
-
 const MODULE_LABELS: Record<string, string> = {
-  dashboard: "Dashboard",
-  data_entry: "Data Entry",
-  users: "Users",
-  roles: "Roles & Permissions",
-  audit: "Activity Logs",
-  settings: "Settings",
+  dashboard:"Dashboard", data_entry:"Data Entry", users:"Users",
+  roles:"Roles & Permissions", audit:"Audit Logs", settings:"Settings",
 };
 
-function formatSlug(value: string) {
-  return value
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "_")
-    .replace(/^_+|_+$/g, "")
-    .slice(0, 30);
+function moduleLabel(key: string) {
+  return MODULE_LABELS[key] ?? key.split("_").map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
 }
 
-function formatModuleTitle(moduleKey: string) {
-  if (MODULE_LABELS[moduleKey]) return MODULE_LABELS[moduleKey];
-  return moduleKey
-    .split("_")
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(" ");
+function actionLabel(code: string) {
+  const action = code.split(".")[1] ?? code;
+  return action.split("_").map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
 }
 
-function formatPermTitle(code: string) {
-  const parts = code.split(".");
-  const action = parts[1] ?? code;
-  return action
-    .split("_")
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(" ");
+function toSlug(s: string) {
+  return s.trim().toLowerCase().replace(/[^a-z0-9]+/g,"_").replace(/^_+|_+$/g,"").slice(0,30);
 }
 
-function groupPermissionsByModule(permissions: PermissionItem[]) {
-  const groups = new Map<string, PermissionItem[]>();
-  for (const perm of permissions) {
-    const dotIdx = perm.code.indexOf(".");
-    const moduleKey = dotIdx > 0 ? perm.code.slice(0, dotIdx) : "general";
-    const list = groups.get(moduleKey) ?? [];
-    list.push(perm);
-    groups.set(moduleKey, list);
+function groupByModule(perms: PermissionItem[]) {
+  const map = new Map<string, PermissionItem[]>();
+  for (const p of perms) {
+    const mod = p.code.includes(".") ? p.code.split(".")[0]! : "general";
+    (map.get(mod) ?? (map.set(mod, []), map.get(mod)!)).push(p);
   }
-  return Array.from(groups.entries()).sort(([a], [b]) => a.localeCompare(b));
+  return [...map.entries()].sort(([a], [b]) => a.localeCompare(b));
 }
 
 export function RolesManager({ canReadAudit }: { canReadAudit: boolean }) {
   const [roles, setRoles] = useState<RoleItem[]>([]);
   const [permissions, setPermissions] = useState<PermissionItem[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditItem[]>([]);
-  const [selectedRoleCode, setSelectedRoleCode] = useState<string>("");
+  const [selectedCode, setSelectedCode] = useState<string>("");
   const [loading, setLoading] = useState(true);
   const [savingCode, setSavingCode] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [panel, setPanel] = useState<"none" | "role" | "perm">("none");
 
-  // Toggleable panels for creating a role or permission
-  const [openPanel, setOpenPanel] = useState<"none" | "role" | "permission">(
-    "none",
-  );
-
-  // Create Role state (no confusing code field needed!)
-  const [newRoleName, setNewRoleName] = useState("");
-  const [newRoleDesc, setNewRoleDesc] = useState("");
-  const [newRolePerms, setNewRolePerms] = useState<string[]>(["dashboard.view"]);
+  /* Create role */
+  const [roleName, setRoleName] = useState("");
+  const [roleDesc, setRoleDesc] = useState("");
+  const [rolePerms, setRolePerms] = useState<string[]>(["dashboard.view"]);
   const [creatingRole, setCreatingRole] = useState(false);
 
-  // Create Permission state (plain Section + Action)
+  /* Create permission */
   const [permSection, setPermSection] = useState("Data Entry");
-  const [customPermSection, setCustomPermSection] = useState("");
+  const [customSection, setCustomSection] = useState("");
   const [permAction, setPermAction] = useState("");
   const [permDesc, setPermDesc] = useState("");
   const [creatingPerm, setCreatingPerm] = useState(false);
@@ -122,537 +76,342 @@ export function RolesManager({ canReadAudit }: { canReadAudit: boolean }) {
       fetch("/api/admin/roles"),
       canReadAudit ? fetch("/api/admin/audit") : Promise.resolve(null),
     ]);
-    const rolesJson = (await rolesRes.json()) as {
-      roles?: RoleItem[];
-      permissions?: PermissionItem[];
-      error?: string;
+    return {
+      rolesRes,
+      rolesJson: (await rolesRes.json()) as { roles?: RoleItem[]; permissions?: PermissionItem[]; error?: string },
+      auditJson: auditRes ? ((await auditRes.json()) as { logs?: AuditItem[] }) : { logs: [] },
     };
-    const auditJson = auditRes
-      ? ((await auditRes.json()) as { logs?: AuditItem[] })
-      : { logs: [] };
-    return { rolesRes, rolesJson, auditJson };
   }, [canReadAudit]);
 
   const reload = useCallback(async () => {
     setError("");
     try {
       const { rolesRes, rolesJson, auditJson } = await fetchAll();
-      if (!rolesRes.ok) {
-        setError(rolesJson.error ?? "Failed to load roles and permissions.");
-        return;
-      }
+      if (!rolesRes.ok) { setError(rolesJson.error ?? "Failed to load."); return; }
       const nextRoles = rolesJson.roles ?? [];
       setRoles(nextRoles);
       setPermissions(rolesJson.permissions ?? []);
       setAuditLogs(auditJson.logs ?? []);
-      setSelectedRoleCode((prev) =>
-        nextRoles.some((r) => r.code === prev)
-          ? prev
-          : (nextRoles[0]?.code ?? ""),
-      );
-    } catch {
-      setError("Network error while loading data.");
-    } finally {
-      setLoading(false);
-    }
+      setSelectedCode((prev) => nextRoles.some((r) => r.code === prev) ? prev : (nextRoles[0]?.code ?? ""));
+    } catch { setError("Network error."); }
+    finally { setLoading(false); }
   }, [fetchAll]);
 
   useEffect(() => {
     let active = true;
-    fetchAll()
-      .then(({ rolesRes, rolesJson, auditJson }) => {
-        if (!active) return;
-        if (!rolesRes.ok) {
-          setError(rolesJson.error ?? "Failed to load roles and permissions.");
-          return;
-        }
-        const nextRoles = rolesJson.roles ?? [];
-        setRoles(nextRoles);
-        setPermissions(rolesJson.permissions ?? []);
-        setAuditLogs(auditJson.logs ?? []);
-        setSelectedRoleCode(nextRoles[0]?.code ?? "");
-      })
-      .catch(() => {
-        if (active) setError("Network error while loading data.");
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
+    fetchAll().then(({ rolesRes, rolesJson, auditJson }) => {
+      if (!active) return;
+      if (!rolesRes.ok) { setError(rolesJson.error ?? "Failed to load."); return; }
+      const nextRoles = rolesJson.roles ?? [];
+      setRoles(nextRoles); setPermissions(rolesJson.permissions ?? []); setAuditLogs(auditJson.logs ?? []);
+      setSelectedCode(nextRoles[0]?.code ?? "");
+    }).catch(() => { if (active) setError("Network error."); }).finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
   }, [fetchAll]);
 
-  const groupedPermissions = useMemo(
-    () => groupPermissionsByModule(permissions),
-    [permissions],
-  );
+  const grouped = useMemo(() => groupByModule(permissions), [permissions]);
+  const selectedRole = useMemo(() => roles.find((r) => r.code === selectedCode) ?? roles[0] ?? null, [roles, selectedCode]);
 
-  const sectionOptions = useMemo(() => {
-    const defaults = [
-      "Data Entry",
-      "Donations",
-      "Reports",
-      "Users",
-      "Roles & Permissions",
-      "Settings",
-      "Dashboard",
-    ];
-    const fromPerms = groupedPermissions.map(([key]) =>
-      formatModuleTitle(key),
-    );
-    return [...new Set([...defaults, ...fromPerms])];
-  }, [groupedPermissions]);
-
-  const selectedRole = useMemo(
-    () => roles.find((r) => r.code === selectedRoleCode) ?? roles[0] ?? null,
-    [roles, selectedRoleCode],
-  );
-
-  function togglePermission(roleCode: string, permCode: string) {
-    if (
-      roleCode === "super_admin" &&
-      PROTECTED_SUPER_ADMIN_PERMISSIONS.has(permCode)
-    ) {
-      return;
-    }
-    setRoles((prev) =>
-      prev.map((role) => {
-        if (role.code !== roleCode) return role;
-        const has = role.permissions.includes(permCode);
-        return {
-          ...role,
-          permissions: has
-            ? role.permissions.filter((p) => p !== permCode)
-            : [...role.permissions, permCode],
-        };
-      }),
-    );
+  function togglePerm(roleCode: string, permCode: string) {
+    if (roleCode === "super_admin" && PROTECTED_SUPER.has(permCode)) return;
+    setRoles((prev) => prev.map((r) => r.code !== roleCode ? r : {
+      ...r, permissions: r.permissions.includes(permCode)
+        ? r.permissions.filter((p) => p !== permCode)
+        : [...r.permissions, permCode],
+    }));
   }
 
   async function saveRole(role: RoleItem) {
-    setError("");
-    setMessage("");
-    setSavingCode(role.code);
+    setError(""); setMessage(""); setSavingCode(role.code);
     try {
       const res = await fetch(`/api/admin/roles/${role.code}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        method: "PATCH", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ permissions: role.permissions }),
       });
       const json = (await res.json()) as { error?: string };
-      if (!res.ok) {
-        setError(json.error ?? "Could not save changes.");
-        return;
-      }
+      if (!res.ok) { setError(json.error ?? "Could not save."); return; }
       setMessage(`Saved permissions for "${role.name}".`);
       await reload();
-    } catch {
-      setError("Network error while saving changes.");
-    } finally {
-      setSavingCode(null);
-    }
+    } catch { setError("Network error."); } finally { setSavingCode(null); }
   }
 
   async function deleteRole(role: RoleItem) {
-    setError("");
-    setMessage("");
-    setSavingCode(role.code);
+    setError(""); setMessage(""); setSavingCode(role.code);
     try {
-      const res = await fetch(`/api/admin/roles/${role.code}`, {
-        method: "DELETE",
-      });
+      const res = await fetch(`/api/admin/roles/${role.code}`, { method: "DELETE" });
       const json = (await res.json()) as { error?: string };
-      if (!res.ok) {
-        setError(json.error ?? "Could not delete role.");
-        return;
-      }
+      if (!res.ok) { setError(json.error ?? "Could not delete role."); return; }
       setMessage(`Deleted role "${role.name}".`);
       await reload();
-    } catch {
-      setError("Network error while deleting role.");
-    } finally {
-      setSavingCode(null);
-    }
+    } catch { setError("Network error."); } finally { setSavingCode(null); }
   }
 
-  async function handleCreateRole(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setError("");
-    setMessage("");
-
-    const generatedCode = formatSlug(newRoleName);
-    if (generatedCode.length < 2 || !/^[a-z]/.test(generatedCode)) {
-      setError("Role name must start with a letter and have at least 2 characters.");
-      return;
+  async function handleCreateRole(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault(); setError(""); setMessage("");
+    const code = toSlug(roleName);
+    if (code.length < 2 || !/^[a-z]/.test(code)) {
+      setError("Role name must start with a letter and be at least 2 characters."); return;
     }
-
     setCreatingRole(true);
     try {
       const res = await fetch("/api/admin/roles", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: newRoleName.trim(),
-          code: generatedCode,
-          description: newRoleDesc.trim(),
-          permissions: newRolePerms,
-        }),
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: roleName.trim(), code, description: roleDesc.trim(), permissions: rolePerms }),
       });
       const json = (await res.json()) as { error?: string; code?: string };
-      if (!res.ok) {
-        setError(json.error ?? "Could not create role.");
-        return;
-      }
-      setNewRoleName("");
-      setNewRoleDesc("");
-      setNewRolePerms(["dashboard.view"]);
-      setOpenPanel("none");
-      setMessage(`Role "${newRoleName.trim()}" created.`);
+      if (!res.ok) { setError(json.error ?? "Could not create role."); return; }
+      setRoleName(""); setRoleDesc(""); setRolePerms(["dashboard.view"]); setPanel("none");
+      setMessage(`Role "${roleName.trim()}" created.`);
       await reload();
-      if (json.code) setSelectedRoleCode(json.code);
-    } catch {
-      setError("Network error while creating role.");
-    } finally {
-      setCreatingRole(false);
-    }
+      if (json.code) setSelectedCode(json.code);
+    } catch { setError("Network error."); } finally { setCreatingRole(false); }
   }
 
-  async function handleCreatePermission(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setError("");
-    setMessage("");
-
-    const activeSection =
-      permSection === "__custom__" ? customPermSection : permSection;
-    const sectionSlug = formatSlug(activeSection);
-    const actionSlug = formatSlug(permAction);
-    if (
-      sectionSlug.length < 2 ||
-      actionSlug.length < 2 ||
-      !/^[a-z]/.test(sectionSlug) ||
-      !/^[a-z]/.test(actionSlug)
-    ) {
-      setError(
-        "Section and Action must start with a letter and be at least 2 characters.",
-      );
-      return;
+  async function handleCreatePerm(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault(); setError(""); setMessage("");
+    const activeSection = permSection === "__custom__" ? customSection : permSection;
+    const sSlug = toSlug(activeSection), aSlug = toSlug(permAction);
+    if (sSlug.length < 2 || aSlug.length < 2) {
+      setError("Section and action must each be at least 2 characters."); return;
     }
-
-    const generatedCode = `${sectionSlug}.${actionSlug}`;
-    const finalDesc =
-      permDesc.trim() ||
-      `Allow ${permAction.trim()} in ${activeSection.trim()}`;
-
+    const code = `${sSlug}.${aSlug}`;
+    const desc = permDesc.trim() || `Allow ${permAction.trim()} in ${activeSection.trim()}`;
     setCreatingPerm(true);
     try {
       const res = await fetch("/api/admin/permissions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          code: generatedCode,
-          description: finalDesc,
-        }),
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code, description: desc }),
       });
       const json = (await res.json()) as { error?: string };
-      if (!res.ok) {
-        setError(json.error ?? "Could not create permission.");
-        return;
-      }
-      setPermAction("");
-      setPermDesc("");
-      setCustomPermSection("");
-      setOpenPanel("none");
-      setMessage(
-        `Permission "${permAction.trim()}" added under ${activeSection.trim()}.`,
-      );
+      if (!res.ok) { setError(json.error ?? "Could not create permission."); return; }
+      setPermAction(""); setPermDesc(""); setCustomSection(""); setPanel("none");
+      setMessage(`Permission "${code}" created.`);
       await reload();
-    } catch {
-      setError("Network error while creating permission.");
-    } finally {
-      setCreatingPerm(false);
-    }
+    } catch { setError("Network error."); } finally { setCreatingPerm(false); }
   }
 
-  async function deletePermission(code: string) {
-    setError("");
-    setMessage("");
+  async function deletePerm(code: string) {
+    setError(""); setMessage("");
     try {
-      const res = await fetch(`/api/admin/permissions/${encodeURIComponent(code)}`, {
-        method: "DELETE",
-      });
+      const res = await fetch(`/api/admin/permissions/${encodeURIComponent(code)}`, { method: "DELETE" });
       const json = (await res.json()) as { error?: string };
-      if (!res.ok) {
-        setError(json.error ?? "Could not delete permission.");
-        return;
-      }
-      setMessage("Permission deleted.");
+      if (!res.ok) { setError(json.error ?? "Could not delete."); return; }
+      setMessage(`Permission "${code}" deleted.`);
       await reload();
-    } catch {
-      setError("Network error while deleting permission.");
-    }
+    } catch { setError("Network error."); }
   }
 
-  if (loading) {
-    return <p className="admin-muted">Loading roles and permissions...</p>;
-  }
+  if (loading) return <p className="admin-muted">Loading roles and permissions…</p>;
 
   return (
-    <div className="admin-rbac-stack">
-      {/* Top Action Bar */}
-      <div className="admin-action-bar">
-        <div className="admin-action-buttons">
-          <button
-            className={
-              openPanel === "role" ? "admin-btn-primary" : "admin-btn-secondary"
-            }
-            onClick={() =>
-              setOpenPanel((p) => (p === "role" ? "none" : "role"))
-            }
-            type="button"
-          >
-            + Create Role
-          </button>
-          <button
-            className={
-              openPanel === "permission"
-                ? "admin-btn-primary"
-                : "admin-btn-secondary"
-            }
-            onClick={() =>
-              setOpenPanel((p) => (p === "permission" ? "none" : "permission"))
-            }
-            type="button"
-          >
-            + Create Permission
-          </button>
+    <div className="admin-stack">
+      {/* Stats */}
+      <div className="admin-stats-grid">
+        <div className="admin-stat-card">
+          <span className="admin-stat-label">Roles</span>
+          <span className="admin-stat-value">{roles.length}</span>
+          <span className="admin-stat-sub">Configured in this workspace</span>
         </div>
-        <span className="admin-muted">
-          {roles.length} roles · {permissions.length} permissions
-        </span>
+        <div className="admin-stat-card">
+          <span className="admin-stat-label">Permissions</span>
+          <span className="admin-stat-value">{permissions.length}</span>
+          <span className="admin-stat-sub">Across {grouped.length} modules</span>
+        </div>
       </div>
 
-      {error ? (
-        <p className="admin-banner-error" role="alert">
-          {error}
-        </p>
-      ) : null}
-      {message ? <p className="admin-banner-ok">{message}</p> : null}
+      {/* Banners */}
+      {error && <p className="admin-banner admin-banner-error">{error}</p>}
+      {message && <p className="admin-banner admin-banner-ok">{message}</p>}
 
-      {/* Create Role Drawer Card */}
-      {openPanel === "role" ? (
-        <section className="admin-card-white">
-          <div className="admin-role-header">
+      {/* Toolbar */}
+      <div className="admin-toolbar">
+        <div className="admin-toolbar-left">
+          <button
+            className={panel === "role" ? "admin-btn-primary" : "admin-btn-secondary"}
+            onClick={() => setPanel((p) => (p === "role" ? "none" : "role"))}
+            type="button"
+          >
+            {panel === "role" ? "Cancel" : "Create role"}
+          </button>
+          <button
+            className={panel === "perm" ? "admin-btn-primary" : "admin-btn-secondary"}
+            onClick={() => setPanel((p) => (p === "perm" ? "none" : "perm"))}
+            type="button"
+          >
+            {panel === "perm" ? "Cancel" : "Create permission"}
+          </button>
+        </div>
+      </div>
+
+      {/* Create role panel */}
+      {panel === "role" && (
+        <div className="admin-drawer">
+          <div className="admin-drawer-header">
             <div>
-              <h2>Create a new role</h2>
-              <p className="admin-muted">
-                Give the role a name (like &ldquo;Data Entry&rdquo; or
-                &ldquo;Supervisor&rdquo;) and pick what it can access.
+              <h2 className="admin-drawer-title">Create a new role</h2>
+              <p className="admin-drawer-desc">
+                Name your role (e.g. &ldquo;Data Reviewer&rdquo;) and pick its permissions. The system ID is generated automatically.
               </p>
             </div>
-            <button
-              className="admin-btn-secondary"
-              onClick={() => setOpenPanel("none")}
-              type="button"
-            >
-              Cancel
-            </button>
           </div>
-          <form className="admin-stack-form" onSubmit={handleCreateRole}>
-            <div className="admin-two-col">
-              <label>
-                Role Name
-                <input
-                  onChange={(e) => setNewRoleName(e.target.value)}
-                  placeholder="e.g. Data Reviewer"
-                  required
-                  type="text"
-                  value={newRoleName}
-                />
-              </label>
-              <label>
-                Description (optional)
-                <input
-                  onChange={(e) => setNewRoleDesc(e.target.value)}
-                  placeholder="e.g. Can view and verify data entries"
-                  type="text"
-                  value={newRoleDesc}
-                />
-              </label>
-            </div>
-            <div className="admin-perm-checklist">
-              <span>Select permissions for this role</span>
-              <div className="admin-perm-grid">
-                {permissions.map((perm) => (
-                  <label className="admin-perm-item" key={perm.code}>
-                    <input
-                      checked={newRolePerms.includes(perm.code)}
-                      onChange={() =>
-                        setNewRolePerms((prev) =>
-                          prev.includes(perm.code)
-                            ? prev.filter((p) => p !== perm.code)
-                            : [...prev, perm.code],
-                        )
-                      }
-                      type="checkbox"
-                    />
-                    <span>
-                      <strong>
-                        {formatModuleTitle(perm.code.split(".")[0] ?? "")}:{" "}
-                        {formatPermTitle(perm.code)}
-                      </strong>
-                      <small>{perm.description}</small>
-                    </span>
-                  </label>
-                ))}
+          <div className="admin-drawer-body">
+            <form onSubmit={handleCreateRole} className="admin-stack">
+              <div className="admin-form-grid">
+                <div className="admin-form-field">
+                  <label>Role name <span style={{ color: "var(--danger)" }}>*</span></label>
+                  <input onChange={(e) => setRoleName(e.target.value)} placeholder="e.g. Data Reviewer" required type="text" value={roleName} />
+                  {roleName && <p className="admin-form-hint">System ID: <code>{toSlug(roleName)}</code></p>}
+                </div>
+                <div className="admin-form-field">
+                  <label>Description</label>
+                  <input onChange={(e) => setRoleDesc(e.target.value)} placeholder="What can this role do?" type="text" value={roleDesc} />
+                </div>
               </div>
-            </div>
-            <div>
-              <button
-                className="admin-btn-primary"
-                disabled={creatingRole}
-                type="submit"
-              >
-                {creatingRole ? "Creating..." : "Create Role"}
-              </button>
-            </div>
-          </form>
-        </section>
-      ) : null}
 
-      {/* Create Permission Drawer Card */}
-      {openPanel === "permission" ? (
-        <section className="admin-card-white">
-          <div className="admin-role-header">
+              <div>
+                <p className="admin-section-label">Select permissions for this role</p>
+                <div className="admin-module-groups">
+                  {grouped.map(([mod, perms]) => (
+                    <div key={mod}>
+                      <p className="admin-module-heading">{moduleLabel(mod)}</p>
+                      <div className="admin-perm-grid">
+                        {perms.map((perm) => (
+                          <label className="admin-perm-card" key={perm.code}>
+                            <input
+                              checked={rolePerms.includes(perm.code)}
+                              onChange={() => setRolePerms((prev) => prev.includes(perm.code) ? prev.filter((p) => p !== perm.code) : [...prev, perm.code])}
+                              type="checkbox"
+                            />
+                            <div className="admin-perm-card-text">
+                              <span className="admin-perm-card-name">{actionLabel(perm.code)}</span>
+                              <span className="admin-perm-card-desc">{perm.description}</span>
+                            </div>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <button className="admin-btn-primary" disabled={creatingRole} type="submit">
+                  {creatingRole ? "Creating…" : "Create role"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Create permission panel */}
+      {panel === "perm" && (
+        <div className="admin-drawer">
+          <div className="admin-drawer-header">
             <div>
-              <h2>Create a new permission</h2>
-              <p className="admin-muted">
-                Add a new capability (for example: Section &ldquo;Donations&rdquo;,
-                Action &ldquo;Approve&rdquo;).
+              <h2 className="admin-drawer-title">Create a new permission</h2>
+              <p className="admin-drawer-desc">
+                Pick a section (like &ldquo;Donations&rdquo;) and an action (like &ldquo;Approve&rdquo;). The permission code is generated automatically and immediately assigned to Super Admin.
               </p>
             </div>
-            <button
-              className="admin-btn-secondary"
-              onClick={() => setOpenPanel("none")}
-              type="button"
-            >
-              Cancel
-            </button>
           </div>
-          <form className="admin-stack-form" onSubmit={handleCreatePermission}>
-            <div className="admin-two-col">
-              <label>
-                Section / Area
-                <select
-                  onChange={(e) => setPermSection(e.target.value)}
-                  value={permSection}
-                >
-                  {sectionOptions.map((sec) => (
-                    <option key={sec} value={sec}>
-                      {sec}
-                    </option>
-                  ))}
-                  <option value="__custom__">+ Other (Custom section)...</option>
-                </select>
-                {permSection === "__custom__" ? (
-                  <input
-                    onChange={(e) => setCustomPermSection(e.target.value)}
-                    placeholder="Enter custom section name (e.g. Inventory)"
-                    required
-                    type="text"
-                    value={customPermSection}
-                  />
-                ) : null}
-              </label>
-              <label>
-                Action Name
-                <input
-                  onChange={(e) => setPermAction(e.target.value)}
-                  placeholder="e.g. Approve, Export, Delete"
-                  required
-                  type="text"
-                  value={permAction}
-                />
-              </label>
-            </div>
-            <label>
-              What does this allow? (optional)
-              <input
-                onChange={(e) => setPermDesc(e.target.value)}
-                placeholder="e.g. Allows approving submitted data entries"
-                type="text"
-                value={permDesc}
-              />
-            </label>
-            <div>
-              <button
-                className="admin-btn-primary"
-                disabled={creatingPerm}
-                type="submit"
-              >
-                {creatingPerm ? "Creating..." : "Create Permission"}
-              </button>
-            </div>
-          </form>
-        </section>
-      ) : null}
+          <div className="admin-drawer-body">
+            <form onSubmit={handleCreatePerm} className="admin-stack">
+              <div className="admin-form-grid">
+                <div className="admin-form-field">
+                  <label>Section / Module <span style={{ color: "var(--danger)" }}>*</span></label>
+                  <select
+                    className="admin-select"
+                    onChange={(e) => setPermSection(e.target.value)}
+                    value={permSection}
+                  >
+                    {["Data Entry","Donations","Reports","Users","Settings","Dashboard"].map((s) => (
+                      <option key={s} value={s}>{s}</option>
+                    ))}
+                    <option value="__custom__">Other (enter below)…</option>
+                  </select>
+                  {permSection === "__custom__" && (
+                    <input
+                      onChange={(e) => setCustomSection(e.target.value)}
+                      placeholder="e.g. Inventory"
+                      required type="text" value={customSection}
+                      style={{ marginTop: 8 }}
+                    />
+                  )}
+                </div>
+                <div className="admin-form-field">
+                  <label>Action <span style={{ color: "var(--danger)" }}>*</span></label>
+                  <input onChange={(e) => setPermAction(e.target.value)} placeholder="e.g. Approve, Export, Delete" required type="text" value={permAction} />
+                </div>
+                <div className="admin-form-field">
+                  <label>Description</label>
+                  <input onChange={(e) => setPermDesc(e.target.value)} placeholder="What does this permission allow?" type="text" value={permDesc} />
+                </div>
+              </div>
+              {permAction && permSection && (
+                <p className="admin-form-hint">
+                  Permission code: <code>{`${toSlug(permSection === "__custom__" ? customSection : permSection)}.${toSlug(permAction)}`}</code>
+                </p>
+              )}
+              <div>
+                <button className="admin-btn-primary" disabled={creatingPerm} type="submit">
+                  {creatingPerm ? "Creating…" : "Create permission"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
-      {/* Main Split: Left = Role List, Right = Permissions for Selected Role */}
-      {selectedRole ? (
-        <div className="admin-rbac-split">
-          <aside className="admin-card-white admin-role-list">
-            <div className="admin-role-list-head">
-              <h2>1. Pick a Role</h2>
+      {/* Role matrix */}
+      {selectedRole && (
+        <div className="admin-rbac-layout">
+          {/* Role list */}
+          <div className="admin-card" style={{ padding: 0 }}>
+            <div style={{ padding: "14px 16px", borderBottom: "1px solid var(--border)" }}>
+              <h3 style={{ margin: 0, fontSize: 13, fontWeight: 700, color: "var(--text)" }}>Roles</h3>
             </div>
-            <div className="admin-role-items">
+            <div className="admin-role-list">
               {roles.map((r) => (
                 <button
-                  className={
-                    r.code === selectedRole.code
-                      ? "admin-role-item active"
-                      : "admin-role-item"
-                  }
                   key={r.code}
-                  onClick={() => setSelectedRoleCode(r.code)}
+                  className={`admin-role-btn${r.code === selectedCode ? " active" : ""}`}
+                  onClick={() => setSelectedCode(r.code)}
                   type="button"
                 >
                   <strong>{r.name}</strong>
-                  <small>
-                    {r.permissions.length} permissions · {r.userCount} users
-                  </small>
+                  <small>{r.permissions.length} permissions · {r.userCount} users</small>
                 </button>
               ))}
             </div>
-          </aside>
+          </div>
 
-          <section className="admin-card-white">
-            <div className="admin-role-header">
+          {/* Permission matrix for selected role */}
+          <div className="admin-card">
+            <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12, marginBottom: 16, flexWrap: "wrap" }}>
               <div>
-                <h2>2. Permissions for {selectedRole.name}</h2>
-                <p className="admin-muted">
+                <h2 style={{ margin: "0 0 4px", fontSize: 16, fontWeight: 700 }}>
+                  {selectedRole.name}
+                  {selectedRole.code === "super_admin" && (
+                    <span className="badge badge-neutral" style={{ marginLeft: 8, verticalAlign: "middle" }}>Locked</span>
+                  )}
+                </h2>
+                <p style={{ margin: 0, fontSize: 13, color: "var(--text-muted)" }}>
                   {selectedRole.code === "super_admin"
-                    ? "Super Admin is constant — it automatically has all permissions and cannot be modified or deleted."
-                    : selectedRole.description ||
-                      "Check the boxes below to choose what this role can do, then click Save Changes."}
+                    ? "Super Admin has all permissions and cannot be modified or deleted."
+                    : selectedRole.description || "Select permissions, then click Save Changes."}
                 </p>
               </div>
-              {selectedRole.code !== "super_admin" ? (
-                <div className="admin-role-actions">
+              {selectedRole.code !== "super_admin" && (
+                <div className="admin-row">
                   <button
-                    className="admin-btn-secondary"
-                    disabled={
-                      savingCode === selectedRole.code ||
-                      selectedRole.userCount > 0
-                    }
+                    className="admin-btn-danger"
+                    disabled={savingCode === selectedRole.code || selectedRole.userCount > 0}
                     onClick={() => void deleteRole(selectedRole)}
-                    title={
-                      selectedRole.userCount > 0
-                        ? "Move users to another role before deleting"
-                        : "Delete this role"
-                    }
+                    title={selectedRole.userCount > 0 ? "Move all users off this role first" : "Delete role"}
                     type="button"
                   >
-                    Delete Role
+                    Delete
                   </button>
                   <button
                     className="admin-btn-primary"
@@ -660,56 +419,46 @@ export function RolesManager({ canReadAudit }: { canReadAudit: boolean }) {
                     onClick={() => void saveRole(selectedRole)}
                     type="button"
                   >
-                    {savingCode === selectedRole.code
-                      ? "Saving..."
-                      : "Save Changes"}
+                    {savingCode === selectedRole.code ? "Saving…" : "Save changes"}
                   </button>
                 </div>
-              ) : null}
+              )}
             </div>
 
             <div className="admin-module-groups">
-              {groupedPermissions.map(([moduleKey, perms]) => (
-                <div className="admin-module-group" key={moduleKey}>
-                  <h3 className="admin-module-title">
-                    {formatModuleTitle(moduleKey)}
-                  </h3>
+              {grouped.map(([mod, perms]) => (
+                <div key={mod}>
+                  <p className="admin-module-heading">{moduleLabel(mod)}</p>
                   <div className="admin-perm-grid">
                     {perms.map((perm) => {
                       const isSuperAdmin = selectedRole.code === "super_admin";
-                      const checked =
-                        isSuperAdmin ||
-                        selectedRole.permissions.includes(perm.code);
+                      const checked = isSuperAdmin || selectedRole.permissions.includes(perm.code);
                       const locked = isSuperAdmin;
                       const isCustom = !CORE_PERMISSIONS.has(perm.code);
-
                       return (
-                        <div className="admin-perm-item-wrap" key={perm.code}>
-                          <label className="admin-perm-item">
+                        <div className="admin-perm-wrap" key={perm.code}>
+                          <label className="admin-perm-card">
                             <input
                               checked={checked}
                               disabled={locked}
-                              onChange={() =>
-                                togglePermission(selectedRole.code, perm.code)
-                              }
+                              onChange={() => !locked && togglePerm(selectedRole.code, perm.code)}
                               type="checkbox"
                             />
-                            <span>
-                              <strong>{formatPermTitle(perm.code)}</strong>
-                              <small>{perm.description}</small>
-                            </span>
+                            <div className="admin-perm-card-text">
+                              <span className="admin-perm-card-name">{actionLabel(perm.code)}</span>
+                              <span className="admin-perm-card-desc">{perm.description}</span>
+                            </div>
                           </label>
-                          {isCustom ? (
+                          {isCustom && !locked && (
                             <button
-                              aria-label={`Delete ${perm.code}`}
-                              className="admin-perm-delete"
-                              onClick={() => void deletePermission(perm.code)}
-                              title="Delete custom permission"
+                              className="admin-perm-delete-btn"
+                              onClick={() => void deletePerm(perm.code)}
+                              title="Delete this custom permission"
                               type="button"
                             >
                               ×
                             </button>
-                          ) : null}
+                          )}
                         </div>
                       );
                     })}
@@ -717,36 +466,40 @@ export function RolesManager({ canReadAudit }: { canReadAudit: boolean }) {
                 </div>
               ))}
             </div>
-          </section>
+          </div>
         </div>
-      ) : null}
+      )}
 
-      {/* Recent Activity (only shown if user has audit.read) */}
-      {canReadAudit && auditLogs.length > 0 ? (
-        <section className="admin-card-white">
-          <h2>Recent Activity</h2>
-          <div className="admin-table-wrap">
+      {/* Audit log */}
+      {canReadAudit && auditLogs.length > 0 && (
+        <div className="admin-card" style={{ padding: 0 }}>
+          <div style={{ padding: "14px 20px", borderBottom: "1px solid var(--border)" }}>
+            <h2 className="admin-card-title">Recent activity</h2>
+          </div>
+          <div className="admin-table-wrap" style={{ border: "none", borderRadius: 0 }}>
             <table className="admin-table">
               <thead>
                 <tr>
                   <th>Time</th>
                   <th>Who</th>
-                  <th>What changed</th>
+                  <th>Action</th>
                 </tr>
               </thead>
               <tbody>
                 {auditLogs.slice(0, 10).map((log) => (
                   <tr key={log.id}>
-                    <td>{new Date(log.createdAt).toLocaleString()}</td>
+                    <td style={{ color: "var(--text-muted)", whiteSpace: "nowrap" }}>
+                      {new Date(log.createdAt).toLocaleString()}
+                    </td>
                     <td>{log.actorEmail}</td>
-                    <td>{log.action.replace(".", " → ")}</td>
+                    <td><code style={{ fontSize: 12 }}>{log.action.replace(".", " → ")}</code></td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-        </section>
-      ) : null}
+        </div>
+      )}
     </div>
   );
 }

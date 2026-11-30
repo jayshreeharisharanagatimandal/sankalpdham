@@ -14,11 +14,11 @@ export default async function AdminUsersPage() {
 
   return (
     <AdminShell activePath="/admin/users" session={session} title="Users">
-      <div className="admin-heading">
-        <div>
-          <p className="admin-eyebrow">ACCESS CONTROL</p>
-          <h1>Users &amp; roles</h1>
-          <p>Manage user accounts, role assignments, and active status.</p>
+      <div className="admin-page-header">
+        <div className="admin-page-title-group">
+          <span className="admin-page-eyebrow">Access Control</span>
+          <h1 className="admin-page-title">Users</h1>
+          <p className="admin-page-desc">Manage accounts, role assignments, and access status.</p>
         </div>
       </div>
       <UsersManager

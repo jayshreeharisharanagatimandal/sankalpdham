@@ -13,10 +13,7 @@ type UserRow = {
   lastSignInAt: string | null;
 };
 
-type RoleOption = {
-  code: string;
-  name: string;
-};
+type RoleOption = { code: string; name: string };
 
 type UsersManagerProps = {
   currentUserId: string;
@@ -24,56 +21,42 @@ type UsersManagerProps = {
   canManage: boolean;
 };
 
-export function UsersManager({
-  currentUserId,
-  currentUserRole,
-  canManage,
-}: UsersManagerProps) {
+export function UsersManager({ currentUserId, currentUserRole, canManage }: UsersManagerProps) {
   const [users, setUsers] = useState<UserRow[]>([]);
   const [roles, setRoles] = useState<RoleOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
+  /* Create-user form */
   const [email, setEmail] = useState("");
   const [fullName, setFullName] = useState("");
   const [password, setPassword] = useState("");
   const [roleCode, setRoleCode] = useState("data_entry");
   const [creating, setCreating] = useState(false);
+  const [showCreate, setShowCreate] = useState(false);
+
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  const fetchUsersAndRoles = useCallback(async () => {
+  const fetchData = useCallback(async () => {
     const [usersRes, rolesRes] = await Promise.all([
       fetch("/api/admin/users"),
       fetch("/api/admin/roles"),
     ]);
-    const usersJson = (await usersRes.json()) as {
-      users?: UserRow[];
-      error?: string;
+    return {
+      usersJson: (await usersRes.json()) as { users?: UserRow[]; error?: string },
+      rolesJson: (await rolesRes.json()) as { roles?: RoleOption[]; error?: string },
+      usersOk: usersRes.ok,
+      rolesOk: rolesRes.ok,
     };
-    const rolesJson = (await rolesRes.json()) as {
-      roles?: RoleOption[];
-      error?: string;
-    };
-    return { usersRes, rolesRes, usersJson, rolesJson };
   }, []);
 
   const load = useCallback(async () => {
-    setLoading(true);
     setError("");
     try {
-      const { usersRes, rolesRes, usersJson, rolesJson } =
-        await fetchUsersAndRoles();
-
-      if (!usersRes.ok) {
-        setError(usersJson.error ?? "Failed to load users.");
-        return;
-      }
-      if (!rolesRes.ok) {
-        setError(rolesJson.error ?? "Failed to load roles.");
-        return;
-      }
-
+      const { usersJson, rolesJson, usersOk, rolesOk } = await fetchData();
+      if (!usersOk) { setError(usersJson.error ?? "Failed to load users."); return; }
+      if (!rolesOk) { setError(rolesJson.error ?? "Failed to load roles."); return; }
       setUsers(usersJson.users ?? []);
       setRoles(rolesJson.roles ?? []);
     } catch {
@@ -81,40 +64,26 @@ export function UsersManager({
     } finally {
       setLoading(false);
     }
-  }, [fetchUsersAndRoles]);
+  }, [fetchData]);
 
   useEffect(() => {
     let active = true;
-    fetchUsersAndRoles()
-      .then(({ usersRes, rolesRes, usersJson, rolesJson }) => {
+    fetchData()
+      .then(({ usersJson, rolesJson, usersOk, rolesOk }) => {
         if (!active) return;
-        if (!usersRes.ok) {
-          setError(usersJson.error ?? "Failed to load users.");
-          return;
-        }
-        if (!rolesRes.ok) {
-          setError(rolesJson.error ?? "Failed to load roles.");
-          return;
-        }
+        if (!usersOk) { setError(usersJson.error ?? "Failed to load users."); return; }
+        if (!rolesOk) { setError(rolesJson.error ?? "Failed to load roles."); return; }
         setUsers(usersJson.users ?? []);
         setRoles(rolesJson.roles ?? []);
       })
-      .catch(() => {
-        if (active) setError("Network error while loading users.");
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [fetchUsersAndRoles]);
+      .catch(() => { if (active) setError("Network error."); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [fetchData]);
 
-  async function handleCreate(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setError("");
-    setMessage("");
-    setCreating(true);
+  async function handleCreate(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setError(""); setMessage(""); setCreating(true);
     try {
       const res = await fetch("/api/admin/users", {
         method: "POST",
@@ -122,29 +91,16 @@ export function UsersManager({
         body: JSON.stringify({ email, fullName, password, roleCode }),
       });
       const json = (await res.json()) as { error?: string };
-      if (!res.ok) {
-        setError(json.error ?? "Could not create user.");
-        return;
-      }
-      setEmail("");
-      setFullName("");
-      setPassword("");
-      setMessage("User created and role assigned.");
+      if (!res.ok) { setError(json.error ?? "Could not create user."); return; }
+      setEmail(""); setFullName(""); setPassword(""); setShowCreate(false);
+      setMessage("User created successfully.");
       await load();
-    } catch {
-      setError("Network error while creating user.");
-    } finally {
-      setCreating(false);
-    }
+    } catch { setError("Network error."); }
+    finally { setCreating(false); }
   }
 
-  async function updateUser(
-    id: string,
-    payload: { roleCode?: string; active?: boolean },
-  ) {
-    setError("");
-    setMessage("");
-    setBusyId(id);
+  async function updateUser(id: string, payload: { roleCode?: string; active?: boolean }) {
+    setError(""); setMessage(""); setBusyId(id);
     try {
       const res = await fetch(`/api/admin/users/${id}`, {
         method: "PATCH",
@@ -152,17 +108,11 @@ export function UsersManager({
         body: JSON.stringify(payload),
       });
       const json = (await res.json()) as { error?: string };
-      if (!res.ok) {
-        setError(json.error ?? "Could not update user.");
-        return;
-      }
+      if (!res.ok) { setError(json.error ?? "Could not update user."); return; }
       setMessage("User updated.");
       await load();
-    } catch {
-      setError("Network error while updating user.");
-    } finally {
-      setBusyId(null);
-    }
+    } catch { setError("Network error."); }
+    finally { setBusyId(null); }
   }
 
   const assignableRoles = roles.filter(
@@ -170,65 +120,84 @@ export function UsersManager({
   );
 
   return (
-    <div className="admin-rbac-stack">
-      {error ? (
-        <p className="admin-banner-error" role="alert">
-          {error}
-        </p>
-      ) : null}
-      {message ? <p className="admin-banner-ok">{message}</p> : null}
+    <div className="admin-stack">
+      {error && <p className="admin-banner admin-banner-error">{error}</p>}
+      {message && <p className="admin-banner admin-banner-ok">{message}</p>}
 
-      {canManage ? (
-        <section className="admin-card-white">
-          <h2>Create user</h2>
-          <p className="admin-muted">
-            Add a user and assign their role for the admin panel.
-          </p>
-          <form className="admin-inline-form" onSubmit={handleCreate}>
-            <input
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="Email"
-              required
-              type="email"
-              value={email}
-            />
-            <input
-              onChange={(e) => setFullName(e.target.value)}
-              placeholder="Full name"
-              type="text"
-              value={fullName}
-            />
-            <input
-              minLength={6}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Password (min 6 chars)"
-              required
-              type="password"
-              value={password}
-            />
-            <select
-              onChange={(e) => setRoleCode(e.target.value)}
-              value={roleCode}
-            >
-              {assignableRoles.map((r) => (
-                <option key={r.code} value={r.code}>
-                  {r.name}
-                </option>
-              ))}
-            </select>
-            <button disabled={creating} type="submit">
-              {creating ? "Creating..." : "Create user"}
+      {/* Create user */}
+      {canManage && (
+        <div>
+          {!showCreate ? (
+            <button className="admin-btn-primary" onClick={() => setShowCreate(true)} type="button">
+              Add user
             </button>
-          </form>
-        </section>
-      ) : null}
+          ) : (
+            <div className="admin-drawer">
+              <div className="admin-drawer-header">
+                <div>
+                  <h2 className="admin-drawer-title">Add a new user</h2>
+                  <p className="admin-drawer-desc">Fill in the details and pick a role for this user.</p>
+                </div>
+                <button className="admin-btn-secondary" onClick={() => setShowCreate(false)} type="button">
+                  Cancel
+                </button>
+              </div>
+              <div className="admin-drawer-body">
+                <form onSubmit={handleCreate}>
+                  <div className="admin-form-grid" style={{ marginBottom: 16 }}>
+                    <div className="admin-form-field">
+                      <label>Email address</label>
+                      <input
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="user@example.com"
+                        required type="email" value={email}
+                      />
+                    </div>
+                    <div className="admin-form-field">
+                      <label>Full name</label>
+                      <input
+                        onChange={(e) => setFullName(e.target.value)}
+                        placeholder="e.g. Ravi Sharma"
+                        type="text" value={fullName}
+                      />
+                    </div>
+                    <div className="admin-form-field">
+                      <label>Password</label>
+                      <input
+                        minLength={6}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder="Min. 6 characters"
+                        required type="password" value={password}
+                      />
+                    </div>
+                    <div className="admin-form-field">
+                      <label>Role</label>
+                      <select onChange={(e) => setRoleCode(e.target.value)} value={roleCode}>
+                        {assignableRoles.map((r) => (
+                          <option key={r.code} value={r.code}>{r.name}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                  <button className="admin-btn-primary" disabled={creating} type="submit">
+                    {creating ? "Creating…" : "Create user"}
+                  </button>
+                </form>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
-      <section className="admin-card-white">
-        <h2>Users ({users.length})</h2>
+      {/* Users table */}
+      <div className="admin-card" style={{ padding: 0 }}>
+        <div style={{ padding: "16px 20px", borderBottom: "1px solid var(--border)" }}>
+          <h2 className="admin-card-title">All users{!loading ? ` (${users.length})` : ""}</h2>
+        </div>
         {loading ? (
-          <p className="admin-muted">Loading users...</p>
+          <p className="admin-muted" style={{ padding: 20 }}>Loading users…</p>
         ) : (
-          <div className="admin-table-wrap">
+          <div className="admin-table-wrap" style={{ borderRadius: 0, border: "none" }}>
             <table className="admin-table">
               <thead>
                 <tr>
@@ -236,75 +205,66 @@ export function UsersManager({
                   <th>Name</th>
                   <th>Role</th>
                   <th>Status</th>
-                  {canManage ? <th>Actions</th> : null}
+                  {canManage && <th>Actions</th>}
                 </tr>
               </thead>
               <tbody>
                 {users.map((u) => {
                   const isSelf = u.id === currentUserId;
-                  const isProtectedSuper =
-                    u.roleCode === "super_admin" &&
-                    currentUserRole !== "super_admin";
-                  const canEditRow = canManage && !isSelf && !isProtectedSuper;
+                  const isProtected = u.roleCode === "super_admin" && currentUserRole !== "super_admin";
+                  const canEdit = canManage && !isSelf && !isProtected;
 
                   return (
                     <tr key={u.id}>
                       <td>
-                        {u.email}
-                        {isSelf ? (
-                          <span className="admin-pill">You</span>
-                        ) : null}
+                        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                          <span>{u.email}</span>
+                          {isSelf && <span className="badge badge-neutral">You</span>}
+                        </div>
                       </td>
-                      <td>{u.fullName || "—"}</td>
+                      <td style={{ color: u.fullName ? "var(--text)" : "var(--text-muted)" }}>
+                        {u.fullName || "—"}
+                      </td>
                       <td>
-                        {canEditRow ? (
+                        {canEdit ? (
                           <select
+                            className="admin-select"
                             disabled={busyId === u.id}
-                            onChange={(e) =>
-                              void updateUser(u.id, { roleCode: e.target.value })
-                            }
+                            onChange={(e) => void updateUser(u.id, { roleCode: e.target.value })}
+                            style={{ height: 32, fontSize: 12, minWidth: 120 }}
                             value={u.roleCode ?? ""}
                           >
-                            {!u.roleCode ? (
-                              <option value="">Unassigned</option>
-                            ) : null}
+                            {!u.roleCode && <option value="">Unassigned</option>}
                             {assignableRoles.map((r) => (
-                              <option key={r.code} value={r.code}>
-                                {r.name}
-                              </option>
+                              <option key={r.code} value={r.code}>{r.name}</option>
                             ))}
                           </select>
                         ) : (
-                          u.roleName
+                          <span>{u.roleName}</span>
                         )}
                       </td>
                       <td>
-                        <span
-                          className={
-                            u.active ? "admin-status-active" : "admin-status-off"
-                          }
-                        >
+                        <span className={`badge ${u.active ? "badge-green" : "badge-red"}`}>
                           {u.active ? "Active" : "Disabled"}
                         </span>
                       </td>
-                      {canManage ? (
+                      {canManage && (
                         <td>
-                          {canEditRow ? (
+                          {canEdit ? (
                             <button
-                              className="admin-btn-secondary"
+                              className={u.active ? "admin-btn-secondary" : "admin-btn-primary"}
                               disabled={busyId === u.id}
-                              onClick={() =>
-                                void updateUser(u.id, { active: !u.active })
-                              }
+                              onClick={() => void updateUser(u.id, { active: !u.active })}
+                              style={{ height: 32, fontSize: 12 }}
                               type="button"
                             >
                               {u.active ? "Disable" : "Enable"}
                             </button>
                           ) : (
-                            <span className="admin-muted">—</span>
+                            <span style={{ color: "var(--text-xmuted)", fontSize: 12 }}>—</span>
                           )}
                         </td>
-                      ) : null}
+                      )}
                     </tr>
                   );
                 })}
@@ -312,7 +272,7 @@ export function UsersManager({
             </table>
           </div>
         )}
-      </section>
+      </div>
     </div>
   );
 }
