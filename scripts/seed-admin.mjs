@@ -33,9 +33,9 @@ while (!adminUser) {
 }
 
 if (!adminUser) {
-  if (!password || password.length < 12) {
+  if (!password || password.length < 6) {
     throw new Error(
-      "ADMIN_PASSWORD must be at least 12 characters when creating the initial admin account.",
+      "ADMIN_PASSWORD must be at least 6 characters when creating the initial admin account.",
     );
   }
 
@@ -47,6 +47,15 @@ if (!adminUser) {
   });
   if (error) throw error;
   adminUser = data.user;
+} else if (password) {
+  if (password.length < 6) {
+    throw new Error("ADMIN_PASSWORD must be at least 6 characters.");
+  }
+  const { error: updateError } = await supabase.auth.admin.updateUserById(
+    adminUser.id,
+    { password, email_confirm: true },
+  );
+  if (updateError) throw updateError;
 }
 
 const { error } = await supabase

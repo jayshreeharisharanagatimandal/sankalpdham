@@ -31,12 +31,7 @@ export default async function AdminLoginPage() {
   return (
     <main className="admin-auth-page">
       <section className="admin-auth-card">
-        <div className="admin-brand"><span>S</span><strong>Sankalpdham</strong></div>
-        <p className="admin-eyebrow">ADMINISTRATION</p>
-        <h1>Welcome back</h1>
-        <p className="admin-auth-copy">Sign in with your local admin account.</p>
         <LoginForm />
-        <p className="admin-auth-footnote">Authorized administrators only.</p>
       </section>
     </main>
   );

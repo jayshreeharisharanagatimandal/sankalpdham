@@ -39,12 +39,12 @@ export function LoginForm() {
 
   return (
     <form className="admin-login-form" onSubmit={submit}>
-      <label htmlFor="admin-email">Email address</label>
+      <label htmlFor="admin-email">Email</label>
       <input
         autoComplete="username"
         id="admin-email"
         onChange={(event) => setEmail(event.target.value)}
-        placeholder="admin@example.com"
+        placeholder="admin@sankalpdham.local"
         required
         type="email"
         value={email}
@@ -54,15 +54,14 @@ export function LoginForm() {
         autoComplete="current-password"
         id="admin-password"
         onChange={(event) => setPassword(event.target.value)}
-        placeholder="Your password"
+        placeholder="Password"
         required
         type="password"
         value={password}
       />
       {error ? <p className="admin-form-error" role="alert">{error}</p> : null}
       <button disabled={submitting} type="submit">
-        {submitting ? "Signing in..." : "Sign in"}
-        <span aria-hidden="true">→</span>
+        {submitting ? "Submitting..." : "Submit"}
       </button>
     </form>
   );

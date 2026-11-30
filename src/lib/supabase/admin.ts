@@ -1,0 +1,36 @@
+import { createClient } from "@supabase/supabase-js";
+import { getSupabaseServerConfig } from "./config";
+
+export function createAdminClient() {
+  const { url } = getSupabaseServerConfig();
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+  if (!serviceRoleKey) {
+    throw new Error("Missing SUPABASE_SERVICE_ROLE_KEY environment variable.");
+  }
+
+  return createClient(url, serviceRoleKey, {
+    auth: {
+      autoRefreshToken: false,
+      persistSession: false,
+    },
+  });
+}
+
+export async function recordAuditLog(params: {
+  actorId: string;
+  action: string;
+  targetUserId?: string | null;
+  details?: Record<string, unknown>;
+}) {
+  const admin = createAdminClient();
+  const { error } = await admin.from("admin_audit_logs").insert({
+    actor_id: params.actorId,
+    action: params.action,
+    target_user_id: params.targetUserId ?? null,
+    details: params.details ?? {},
+  });
+  if (error) {
+    console.error("Failed to record audit log:", error.message);
+  }
+}

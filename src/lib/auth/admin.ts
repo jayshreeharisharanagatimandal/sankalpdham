@@ -19,6 +19,13 @@ export async function getAdminSession(): Promise<AdminSession | null> {
   if (userError) throw userError;
   if (!user) return null;
 
+  if ("banned_until" in user && user.banned_until) {
+    const bannedUntil = new Date(user.banned_until).getTime();
+    if (Number.isFinite(bannedUntil) && bannedUntil > Date.now()) {
+      return null;
+    }
+  }
+
   const { data: assignments, error: assignmentsError } = await supabase
     .from("admin_user_roles")
     .select("role_code")
