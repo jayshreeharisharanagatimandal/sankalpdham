@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { hasAdminPermission } from "@/lib/auth/admin";
 import { uploadToCloudinary } from "@/lib/cloudinary";
+import { isDemoMode } from "@/lib/demo";
 
 export async function POST(request: Request) {
   const session = await hasAdminPermission("expenses.write");
@@ -29,6 +30,12 @@ export async function POST(request: Request) {
       { error: "Only JPG, PNG, WebP, GIF or PDF files are accepted." },
       { status: 400 },
     );
+  }
+
+  if (isDemoMode()) {
+    // No Cloudinary locally: keep the (already compressed) file inline.
+    const base64 = Buffer.from(await file.arrayBuffer()).toString("base64");
+    return NextResponse.json({ ok: true, path: `demo:${file.name}`, url: `data:${file.type};base64,${base64}` });
   }
 
   try {

@@ -1,8 +1,9 @@
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
-import { AdminShell } from "@/components/admin/admin-shell";
+import { PageHeading } from "@/components/admin/page-heading";
 import { UsersManager } from "@/components/admin/users-manager";
 import { getAdminSession } from "@/lib/auth/admin";
+import { getT } from "@/lib/i18n/server";
 
 export const instant = false;
 
@@ -11,21 +12,16 @@ export default async function AdminUsersPage() {
   const session = await getAdminSession();
   if (!session) redirect("/admin/login");
   if (!session.permissions.includes("users.read")) redirect("/admin");
+  const { t } = await getT();
 
   return (
-    <AdminShell activePath="/admin/users" session={session} title="Users">
-      <div className="admin-page-header">
-        <div className="admin-page-title-group">
-          <span className="admin-page-eyebrow">Access Control</span>
-          <h1 className="admin-page-title">Users</h1>
-          <p className="admin-page-desc">Manage accounts, role assignments, and access status.</p>
-        </div>
-      </div>
+    <>
+      <PageHeading text={t("usersPageSub")} title={t("nav.users")} />
       <UsersManager
         canManage={session.permissions.includes("users.manage")}
         currentUserId={session.userId}
         currentUserRole={session.role}
       />
-    </AdminShell>
+    </>
   );
 }

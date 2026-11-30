@@ -1,3 +1,5 @@
+import { cache } from "react";
+import { DEMO_SESSION, isDemoMode } from "@/lib/demo";
 import { createClient } from "@/lib/supabase/server";
 
 export type AdminSession = {
@@ -8,8 +10,21 @@ export type AdminSession = {
   permissions: string[];
 };
 
-export async function getAdminSession(): Promise<AdminSession | null> {
-  const supabase = await createClient();
+type ServerSupabase = Awaited<ReturnType<typeof createClient>>;
+
+/**
+ * Pass `client` when the caller has just signed in with it: the new session
+ * lives on that client, and a fresh client would still see the old cookies.
+ */
+export async function getAdminSession(client?: ServerSupabase): Promise<AdminSession | null> {
+  if (isDemoMode()) return DEMO_SESSION;
+  return client ? loadAdminSession(client) : getRequestAdminSession();
+}
+
+/** Same answer for every call during one page load, so it is only fetched once. */
+const getRequestAdminSession = cache(async () => loadAdminSession(await createClient()));
+
+async function loadAdminSession(supabase: ServerSupabase): Promise<AdminSession | null> {
   const {
     data: { user },
     error: userError,
@@ -35,20 +50,19 @@ export async function getAdminSession(): Promise<AdminSession | null> {
   const roleCodes = assignments.map(({ role_code }) => role_code);
   if (!roleCodes.length) return null;
 
-  const { data: roles, error: rolesError } = await supabase
-    .from("admin_roles")
-    .select("code, name")
-    .in("code", roleCodes);
+  // These two do not depend on each other: fetch them at the same time.
+  const [
+    { data: roles, error: rolesError },
+    { data: rolePermissions, error: permissionsError },
+  ] = await Promise.all([
+    supabase.from("admin_roles").select("code, name").in("code", roleCodes),
+    supabase.from("admin_role_permissions").select("permission_code").in("role_code", roleCodes),
+  ]);
   if (rolesError) throw rolesError;
+  if (permissionsError) throw permissionsError;
 
   const role = roles[0];
   if (!role) return null;
-
-  const { data: rolePermissions, error: permissionsError } = await supabase
-    .from("admin_role_permissions")
-    .select("permission_code")
-    .in("role_code", roleCodes);
-  if (permissionsError) throw permissionsError;
 
   return {
     userId: user.id,

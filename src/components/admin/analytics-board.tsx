@@ -1,6 +1,20 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import {
+  ChoiceChips,
+  EmptyState,
+  EntryRow,
+  formatMoney,
+  groupByDay,
+  ListSkeleton,
+  localISO,
+  Skeleton,
+  useFmt,
+} from "@/components/admin/simple-ui";
+import { useI18n } from "@/lib/i18n/client";
+import type { MessageKey } from "@/lib/i18n/messages";
+import { ChevronDownIcon, SearchIcon } from "@/components/admin/icons";
 
 type DonationRow = {
   id: string;
@@ -22,6 +36,8 @@ type ExpenseRow = {
   expense_at: string;
 };
 
+type Paged<T> = { items: T[]; total: number; page: number; perPage: number; totalPages: number };
+
 type AnalyticsResponse = {
   summary: {
     totalIncome: number;
@@ -32,494 +48,420 @@ type AnalyticsResponse = {
     incomeByMode: Record<string, number>;
     expenseByMode: Record<string, number>;
   };
-  income: {
-    items: DonationRow[];
-    total: number;
-    page: number;
-    perPage: number;
-    totalPages: number;
-  };
-  expenses: {
-    items: ExpenseRow[];
-    total: number;
-    page: number;
-    perPage: number;
-    totalPages: number;
-  };
+  income: Paged<DonationRow>;
+  expenses: Paged<ExpenseRow>;
   error?: string;
 };
 
-const MODE_LABELS: Record<string, string> = {
-  offline: "Offline",
-  online: "Online",
-  upi: "UPI",
-  cheque: "Cheque",
-  bank_transfer: "Bank",
-};
+type Period = "this-month" | "last-month" | "this-year" | "all" | "custom";
 
-function formatCurrency(n: number) {
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    maximumFractionDigits: 2,
-  }).format(n);
-}
+const PER_PAGE = 20;
 
-function formatShortDate(d: string) {
-  return new Intl.DateTimeFormat("en-IN", {
-    day: "2-digit",
-    month: "short",
-  }).format(new Date(d));
-}
-
-function currentMonthValue() {
+function periodBounds(period: Period): { from: string; to: string } {
   const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  const y = now.getFullYear();
+  const m = now.getMonth();
+  if (period === "this-month") return { from: localISO(new Date(y, m, 1)), to: localISO(new Date(y, m + 1, 0)) };
+  if (period === "last-month") return { from: localISO(new Date(y, m - 1, 1)), to: localISO(new Date(y, m, 0)) };
+  if (period === "this-year") return { from: `${y}-01-01`, to: `${y}-12-31` };
+  return { from: "", to: "" };
 }
 
-function monthToBounds(ym: string) {
-  const [yStr, mStr] = ym.split("-");
-  const y = Number(yStr);
-  const m = Number(mStr);
-  if (!y || !m) return { from: "", to: "" };
-  const lastDay = new Date(y, m, 0).getDate();
-  return {
-    from: `${yStr}-${mStr}-01`,
-    to: `${yStr}-${mStr}-${String(lastDay).padStart(2, "0")}`,
-  };
+function periodText(
+  period: Period,
+  from: string,
+  to: string,
+  t: (k: MessageKey, p?: Record<string, string | number>) => string,
+  day: (iso: string) => string,
+  locale: string,
+) {
+  if (period === "this-month" || period === "last-month") {
+    const [yy, mm] = from.split("-").map(Number);
+    return new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(new Date(yy, mm - 1, 1));
+  }
+  if (period === "this-year") return t("yearN", { y: from.slice(0, 4) });
+  if (period === "all") return t("allTime");
+  if (from && to) return `${day(from)} – ${day(to)}`;
+  if (from) return t("fromDate", { d: day(from) });
+  if (to) return t("upTo", { d: day(to) });
+  return t("allTime");
+}
+
+async function fetchAnalytics(params: Record<string, string>) {
+  const res = await fetch(`/api/admin/analytics?${new URLSearchParams(params).toString()}`);
+  const json = (await res.json()) as AnalyticsResponse;
+  if (!res.ok) throw new Error(json.error ?? "");
+  return json;
 }
 
 export function AnalyticsBoard() {
-  const initialMonth = currentMonthValue();
-  const initialBounds = monthToBounds(initialMonth);
-
-  const [filterType, setFilterType] = useState<"month" | "custom" | "all">("month");
-  const [selectedMonth, setSelectedMonth] = useState(initialMonth);
-  const [from, setFrom] = useState(initialBounds.from);
-  const [to, setTo] = useState(initialBounds.to);
-  const [mode, setMode] = useState("all");
+  const [period, setPeriod] = useState<Period>("this-month");
+  const [customFrom, setCustomFrom] = useState(localISO(new Date(new Date().getFullYear(), new Date().getMonth(), 1)));
+  const [customTo, setCustomTo] = useState(localISO());
+  const [tab, setTab] = useState<"in" | "out" | "book">("in");
+  const [showFilters, setShowFilters] = useState(false);
+  const [modeFilter, setModeFilter] = useState("all");
+  const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
-  const [perPage, setPerPage] = useState(15);
-  const [page, setPage] = useState(1);
 
   const [data, setData] = useState<AnalyticsResponse | null>(null);
+  const [income, setIncome] = useState<DonationRow[]>([]);
+  const [expenses, setExpenses] = useState<ExpenseRow[]>([]);
+  const [incomePage, setIncomePage] = useState(1);
+  const [expensePage, setExpensePage] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState("");
+  const { t, locale } = useI18n();
+  const fmt = useFmt();
+
+  const { from, to } = period === "custom" ? { from: customFrom, to: customTo } : periodBounds(period);
+
+  const baseParams = (): Record<string, string> => {
+    const p: Record<string, string> = { perPage: String(PER_PAGE) };
+    if (from) p.from = from;
+    if (to) p.to = to;
+    if (modeFilter !== "all") p.mode = modeFilter;
+    if (search) p.q = search;
+    return p;
+  };
+
+  // Wait until the person stops typing before searching.
+  useEffect(() => {
+    const t = setTimeout(() => {
+      if (searchInput.trim() !== search) {
+        setLoading(true);
+        setSearch(searchInput.trim());
+      }
+    }, 400);
+    return () => clearTimeout(t);
+  }, [searchInput, search]);
 
   useEffect(() => {
     let active = true;
-    const params = new URLSearchParams();
-    if (from) params.set("from", from);
-    if (to) params.set("to", to);
-    if (mode !== "all") params.set("mode", mode);
-    if (search.trim()) params.set("q", search.trim());
-    params.set("incomePage", String(page));
-    params.set("expensePage", String(page));
-    params.set("perPage", String(perPage));
-
-    async function fetchAnalytics() {
-      try {
-        const res = await fetch(`/api/admin/analytics?${params.toString()}`);
-        const json = (await res.json()) as AnalyticsResponse;
+    const p: Record<string, string> = { perPage: String(PER_PAGE), incomePage: "1", expensePage: "1" };
+    if (from) p.from = from;
+    if (to) p.to = to;
+    if (modeFilter !== "all") p.mode = modeFilter;
+    if (search) p.q = search;
+    fetchAnalytics(p)
+      .then((json) => {
         if (!active) return;
-        if (!res.ok) {
-          setError(json.error ?? "Failed to load analytics.");
-          return;
-        }
-        setError("");
         setData(json);
-      } catch {
-        if (active) setError("Network error.");
-      } finally {
-        if (active) setLoading(false);
+        setIncome(json.income.items);
+        setExpenses(json.expenses.items);
+        setIncomePage(1);
+        setExpensePage(1);
+        setError("");
+      })
+      .catch((err: unknown) => {
+        if (active) setError((err instanceof Error && err.message) || "!");
+      })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [from, to, modeFilter, search]);
+
+  async function showMore(which: "in" | "out") {
+    setLoadingMore(true);
+    try {
+      if (which === "in") {
+        const next = incomePage + 1;
+        const json = await fetchAnalytics({ ...baseParams(), incomePage: String(next), expensePage: "1" });
+        setIncome((prev) => [...prev, ...json.income.items]);
+        setIncomePage(next);
+      } else {
+        const next = expensePage + 1;
+        const json = await fetchAnalytics({ ...baseParams(), incomePage: "1", expensePage: String(next) });
+        setExpenses((prev) => [...prev, ...json.expenses.items]);
+        setExpensePage(next);
       }
+    } catch {
+      setError(t("couldNotLoadMore"));
+    } finally {
+      setLoadingMore(false);
     }
-
-    void fetchAnalytics();
-    return () => {
-      active = false;
-    };
-  }, [from, to, mode, search, page, perPage]);
-
-  function handleMonthChange(ym: string) {
-    setFilterType("month");
-    setSelectedMonth(ym);
-    const bounds = monthToBounds(ym);
-    setFrom(bounds.from);
-    setTo(bounds.to);
-    setPage(1);
   }
 
-  function switchToAllTime() {
-    setFilterType("all");
-    setFrom("");
-    setTo("");
-    setPage(1);
-  }
-
-  function resetFilters() {
-    const m = currentMonthValue();
-    handleMonthChange(m);
-    setMode("all");
-    setSearch("");
-    setPerPage(15);
-  }
-
-  const summary = data?.summary;
-  const incomeItems = data?.income.items ?? [];
-  const expenseItems = data?.expenses.items ?? [];
-  const rowCount = Math.max(incomeItems.length, expenseItems.length);
-  const totalPages = Math.max(
-    1,
-    data?.income.totalPages ?? 1,
-    data?.expenses.totalPages ?? 1,
-  );
-
-  const pageIncomeSubtotal = incomeItems.reduce((s, r) => s + Number(r.amount || 0), 0);
-  const pageExpenseSubtotal = expenseItems.reduce((s, r) => s + Number(r.amount || 0), 0);
+  const s = data?.summary;
+  const maxSide = Math.max(s?.totalIncome ?? 0, s?.totalExpense ?? 0, 1);
+  const modes = Array.from(new Set([...Object.keys(s?.incomeByMode ?? {}), ...Object.keys(s?.expenseByMode ?? {})]));
 
   return (
-    <div className="admin-stack">
-      {/* Compact filter bar — defaults to Monthly */}
-      <div className="admin-card" style={{ padding: "16px 18px" }}>
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            flexWrap: "wrap",
-            gap: 10,
-            marginBottom: 12,
+    <div className="s-stack">
+      {/* Period + more filters, one compact card */}
+      <div className="s-card s-stack-sm s-filter-card">
+        <ChoiceChips
+          name={t("chooseDates")}
+          onChange={(v) => {
+            if (v !== period) setLoading(true);
+            setPeriod(v as Period);
           }}
-        >
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-            <button
-              className={filterType === "month" ? "admin-btn-primary" : "admin-btn-secondary"}
-              onClick={() => handleMonthChange(selectedMonth || currentMonthValue())}
-              style={{ height: 32, fontSize: 12, padding: "0 12px" }}
-              type="button"
-            >
-              Monthly
-            </button>
-            <button
-              className={filterType === "custom" ? "admin-btn-primary" : "admin-btn-secondary"}
-              onClick={() => setFilterType("custom")}
-              style={{ height: 32, fontSize: 12, padding: "0 12px" }}
-              type="button"
-            >
-              Custom Range
-            </button>
-            <button
-              className={filterType === "all" ? "admin-btn-primary" : "admin-btn-secondary"}
-              onClick={switchToAllTime}
-              style={{ height: 32, fontSize: 12, padding: "0 12px" }}
-              type="button"
-            >
-              All Time
-            </button>
+          options={[
+            { value: "this-month", label: t("thisMonth") },
+            { value: "last-month", label: t("lastMonth") },
+            { value: "this-year", label: t("thisYear") },
+            { value: "all", label: t("allTime") },
+            { value: "custom", label: t("chooseDates") },
+          ]}
+          value={period}
+        />
+        {period === "custom" && (
+          <div className="s-two-col">
+            <label className="s-field">
+              <span className="s-label">{t("from")}</span>
+              <input className="s-input" max={customTo || undefined} onChange={(e) => { setLoading(true); setCustomFrom(e.target.value); }} type="date" value={customFrom} />
+            </label>
+            <label className="s-field">
+              <span className="s-label">{t("to")}</span>
+              <input className="s-input" min={customFrom || undefined} onChange={(e) => { setLoading(true); setCustomTo(e.target.value); }} type="date" value={customTo} />
+            </label>
           </div>
-          <button
-            className="admin-btn-secondary"
-            onClick={resetFilters}
-            style={{ height: 32, fontSize: 12 }}
-            type="button"
-          >
-            Reset
-          </button>
-        </div>
-
-        <div className="admin-form-grid">
-          {filterType === "month" && (
-            <div className="admin-form-field">
-              <label>Month</label>
+        )}
+        <div className="s-card-divider" />
+        <button
+          aria-expanded={showFilters}
+          className="s-filter-toggle"
+          onClick={() => setShowFilters((v) => !v)}
+          type="button"
+        >
+          <SearchIcon size={20} />
+          <span className="s-grow">
+            {t("moreFilters")}
+            {(modeFilter !== "all" || search) && <span className="s-filter-on"> · {t("filtersOn")}</span>}
+          </span>
+          <span aria-hidden="true" className={`s-chevron${showFilters ? " open" : ""}`}><ChevronDownIcon size={20} /></span>
+        </button>
+        {showFilters && (
+          <div className="s-stack-sm">
+            <span className="s-label">{t("paidBy")}</span>
+            <ChoiceChips
+              name={t("paidBy")}
+              onChange={(v) => { if (v !== modeFilter) setLoading(true); setModeFilter(v); }}
+              options={[{ value: "all", label: t("allModes") }, ...fmt.modeOptions]}
+              value={modeFilter}
+            />
+            <label className="s-search">
+              <SearchIcon size={20} />
               <input
-                onChange={(e) => handleMonthChange(e.target.value)}
-                type="month"
-                value={selectedMonth}
+                aria-label={t("searchReports")}
+                onChange={(e) => setSearchInput(e.target.value)}
+                placeholder={t("searchReports")}
+                type="search"
+                value={searchInput}
               />
-            </div>
-          )}
+            </label>
+            {(modeFilter !== "all" || search) && (
+              <button
+                className="s-link-btn"
+                onClick={() => { setLoading(true); setModeFilter("all"); setSearchInput(""); setSearch(""); }}
+                type="button"
+              >
+                {t("clearFilters")}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
 
-          {filterType === "custom" && (
+      {error && <p className="s-alert s-alert-error">{error === "!" ? t("noInternet") : error}</p>}
+
+      <h2 className="s-section-title">{periodText(period, from, to, t, fmt.day, locale)}</h2>
+
+      {/* Big numbers */}
+      <div className="s-totals">
+        <div className="s-total s-total-in">
+          <span className="s-total-label">{t("received")}</span>
+          {loading ? <Skeleton height={30} width="75%" /> : <span className="s-total-value">{formatMoney(s?.totalIncome ?? 0)}</span>}
+          <span className="s-total-sub">{t("donationsCount", { n: s?.incomeCount ?? 0 })}</span>
+        </div>
+        <div className="s-total s-total-out">
+          <span className="s-total-label">{t("spent")}</span>
+          {loading ? <Skeleton height={30} width="75%" /> : <span className="s-total-value">{formatMoney(s?.totalExpense ?? 0)}</span>}
+          <span className="s-total-sub">{t("expensesCount", { n: s?.expenseCount ?? 0 })}</span>
+        </div>
+        <div className={`s-total s-total-bal${(s?.netBalance ?? 0) < 0 ? " negative" : ""}`}>
+          <span className="s-total-label">{(s?.netBalance ?? 0) < 0 ? t("shortBy") : t("balanceLeft")}</span>
+          {loading ? <Skeleton height={30} width="45%" /> : <span className="s-total-value">{formatMoney(Math.abs(s?.netBalance ?? 0))}</span>}
+          <span className="s-total-sub">{t("receivedMinusSpent")}</span>
+        </div>
+      </div>
+
+      {/* Simple comparison bars */}
+      {loading && !s && (
+        <div className="s-card s-stack-sm">
+          <Skeleton height={18} width={160} />
+          <Skeleton height={18} />
+          <Skeleton height={18} width="80%" />
+        </div>
+      )}
+      {s && (s.totalIncome > 0 || s.totalExpense > 0) && (
+        <div className="s-card s-stack-sm">
+          <h3 className="s-card-title">{t("receivedVsSpent")}</h3>
+          <div className="s-bar-row">
+            <span className="s-bar-label">{t("received")}</span>
+            <span className="s-bar-track"><span className="s-bar s-bar-in" style={{ width: `${(s.totalIncome / maxSide) * 100}%` }} /></span>
+          </div>
+          <div className="s-bar-row">
+            <span className="s-bar-label">{t("spent")}</span>
+            <span className="s-bar-track"><span className="s-bar s-bar-out" style={{ width: `${(s.totalExpense / maxSide) * 100}%` }} /></span>
+          </div>
+
+          {modes.length > 0 && (
             <>
-              <div className="admin-form-field">
-                <label>From date</label>
-                <input
-                  onChange={(e) => {
-                    setFrom(e.target.value);
-                    setPage(1);
-                  }}
-                  type="date"
-                  value={from}
-                />
-              </div>
-              <div className="admin-form-field">
-                <label>To date</label>
-                <input
-                  onChange={(e) => {
-                    setTo(e.target.value);
-                    setPage(1);
-                  }}
-                  type="date"
-                  value={to}
-                />
+              <h3 className="s-card-title" style={{ marginTop: 12 }}>{t("byPaymentType")}</h3>
+              <div className="s-mode-table">
+                <span className="s-mode-head">{t("type")}</span>
+                <span className="s-mode-head s-right">{t("received")}</span>
+                <span className="s-mode-head s-right">{t("spent")}</span>
+                {modes.map((m) => (
+                  <ModeRow
+                    key={m}
+                    label={fmt.mode(m)}
+                    received={s.incomeByMode[m] ?? 0}
+                    spent={s.expenseByMode[m] ?? 0}
+                  />
+                ))}
               </div>
             </>
           )}
-
-          <div className="admin-form-field">
-            <label>Payment mode</label>
-            <select
-              onChange={(e) => {
-                setMode(e.target.value);
-                setPage(1);
-              }}
-              value={mode}
-            >
-              <option value="all">All Modes</option>
-              <option value="offline">Offline / Cash</option>
-              <option value="online">Online</option>
-              <option value="upi">UPI</option>
-              <option value="cheque">Cheque</option>
-              <option value="bank_transfer">Bank Transfer</option>
-            </select>
-          </div>
-
-          <div className="admin-form-field">
-            <label>Search</label>
-            <input
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setPage(1);
-              }}
-              placeholder="Donor, receipt, or expense…"
-              type="text"
-              value={search}
-            />
-          </div>
-
-          <div className="admin-form-field">
-            <label>Rows per page</label>
-            <select
-              onChange={(e) => {
-                setPerPage(Number(e.target.value));
-                setPage(1);
-              }}
-              value={perPage}
-            >
-              <option value={10}>10 rows</option>
-              <option value={15}>15 rows</option>
-              <option value={25}>25 rows</option>
-              <option value={50}>50 rows</option>
-            </select>
-          </div>
         </div>
-      </div>
+      )}
 
-      {error && <p className="admin-banner admin-banner-error">{error}</p>}
+      {/* Lists */}
+      <ChoiceChips
+        name={t("accountBook")}
+        onChange={(v) => setTab(v as "in" | "out" | "book")}
+        options={[
+          { value: "in", label: t("tabDonations", { n: s?.incomeCount ?? 0 }) },
+          { value: "out", label: t("tabExpenses", { n: s?.expenseCount ?? 0 }) },
+          { value: "book", label: t("accountBook") },
+        ]}
+        value={tab}
+      />
 
-      {/* Accounting Book / Ledger Table (Left = Income, Right = Expense) */}
-      <div className="admin-card" style={{ padding: 0 }}>
-        <div
-          style={{
-            padding: "14px 18px",
-            borderBottom: "1px solid var(--border)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            flexWrap: "wrap",
-            gap: 8,
-          }}
-        >
-          <div>
-            <h2 className="admin-card-title">Income & Expense Ledger</h2>
-            <span className="admin-muted">
-              {from && to ? `${from} to ${to}` : from ? `From ${from}` : to ? `Up to ${to}` : "All dates"} ·{" "}
-              {summary?.incomeCount ?? 0} income, {summary?.expenseCount ?? 0} expense entries
-            </span>
-          </div>
+      {loading ? (
+        <ListSkeleton groups={2} rows={3} />
+      ) : tab === "in" ? (
+        income.length === 0 ? (
+          <EmptyState title={t("noDonationsPeriod")} />
+        ) : (
+          <>
+            {groupByDay(income, (r) => r.donated_at).map((g) => (
+              <section className="s-group" key={g.day}>
+                <h3 className="s-group-title">{fmt.day(g.day)}</h3>
+                <div className="s-list">
+                  {g.items.map((r) => (
+                    <EntryRow amount={Number(r.amount)} key={r.id} kind="in" subtitle={fmt.mode(r.mode)} title={r.donor_name} />
+                  ))}
+                </div>
+              </section>
+            ))}
+            {income.length < (data?.income.total ?? 0) && (
+              <button className="s-btn s-btn-ghost s-btn-block" disabled={loadingMore} onClick={() => void showMore("in")} type="button">
+                {loadingMore ? t("loading") : t("showMore")}
+              </button>
+            )}
+          </>
+        )
+      ) : tab === "out" ? (
+        expenses.length === 0 ? (
+          <EmptyState title={t("noExpensesPeriod")} />
+        ) : (
+          <>
+            {groupByDay(expenses, (r) => r.expense_at).map((g) => (
+              <section className="s-group" key={g.day}>
+                <h3 className="s-group-title">{fmt.day(g.day)}</h3>
+                <div className="s-list">
+                  {g.items.map((r) => (
+                    <EntryRow amount={Number(r.amount)} key={r.id} kind="out" subtitle={fmt.mode(r.mode)} title={r.description} />
+                  ))}
+                </div>
+              </section>
+            ))}
+            {expenses.length < (data?.expenses.total ?? 0) && (
+              <button className="s-btn s-btn-ghost s-btn-block" disabled={loadingMore} onClick={() => void showMore("out")} type="button">
+                {loadingMore ? t("loading") : t("showMore")}
+              </button>
+            )}
+          </>
+        )
+      ) : (
+        <AccountBook expenses={expenses} income={income} summary={s} />
+      )}
+    </div>
+  );
+}
+
+function ModeRow({ label, received, spent }: { label: string; received: number; spent: number }) {
+  return (
+    <>
+      <span className="s-mode-name">{label}</span>
+      <span className="s-right s-in">{received ? formatMoney(received) : "—"}</span>
+      <span className="s-right s-out">{spent ? formatMoney(spent) : "—"}</span>
+    </>
+  );
+}
+
+/** Traditional two-column cash book: donations on the left, expenses on the right. */
+function AccountBook({
+  income,
+  expenses,
+  summary,
+}: {
+  income: DonationRow[];
+  expenses: ExpenseRow[];
+  summary: AnalyticsResponse["summary"] | undefined;
+}) {
+  const { t } = useI18n();
+  const fmt = useFmt();
+  const rows = Math.max(income.length, expenses.length);
+  if (rows === 0) return <EmptyState title={t("nothingPeriod")} />;
+  const shortDate = fmt.shortDay;
+
+  return (
+    <div className="s-card s-book-wrap">
+      <table className="ledger-table">
+        <thead>
+          <tr>
+            <th className="ledger-side-head-income ledger-divider" colSpan={3}>{t("receivedDonations")}</th>
+            <th className="ledger-side-head-expense" colSpan={3}>{t("spentExpenses")}</th>
+          </tr>
+          <tr>
+            <th>{t("date")}</th><th>{t("details")}</th><th className="ledger-divider" style={{ textAlign: "right" }}>{t("amount")}</th>
+            <th>{t("date")}</th><th>{t("details")}</th><th style={{ textAlign: "right" }}>{t("amount")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {Array.from({ length: rows }).map((_, i) => {
+            const a = income[i];
+            const b = expenses[i];
+            return (
+              <tr key={i}>
+                <td>{a ? shortDate(a.donated_at) : ""}</td>
+                <td>{a?.donor_name ?? ""}</td>
+                <td className="ledger-amt ledger-divider s-in">{a ? formatMoney(Number(a.amount)) : ""}</td>
+                <td>{b ? shortDate(b.expense_at) : ""}</td>
+                <td>{b?.description ?? ""}</td>
+                <td className="ledger-amt s-out">{b ? formatMoney(Number(b.amount)) : ""}</td>
+              </tr>
+            );
+          })}
           {summary && (
-            <span
-              className={`badge ${summary.netBalance >= 0 ? "badge-green" : "badge-red"}`}
-              style={{ fontSize: 13, padding: "4px 10px" }}
-            >
-              Net Balance: {formatCurrency(summary.netBalance)}
-            </span>
+            <tr className="ledger-total-row">
+              <td colSpan={2}>{t("totalReceived")}</td>
+              <td className="ledger-amt ledger-divider s-in">{formatMoney(summary.totalIncome)}</td>
+              <td colSpan={2}>{t("totalSpent")}</td>
+              <td className="ledger-amt s-out">{formatMoney(summary.totalExpense)}</td>
+            </tr>
           )}
-        </div>
-
-        <div className="admin-table-wrap" style={{ border: "none", borderRadius: 0 }}>
-          <table className="ledger-table">
-            <thead>
-              <tr>
-                <th className="ledger-side-head-income ledger-divider" colSpan={3}>
-                  Income (Donations)
-                </th>
-                <th className="ledger-side-head-expense" colSpan={3}>
-                  Expense (Payments)
-                </th>
-              </tr>
-              <tr>
-                <th style={{ width: 78 }}>Date</th>
-                <th>Particulars</th>
-                <th className="ledger-divider" style={{ textAlign: "right", width: 110 }}>
-                  Amount
-                </th>
-                <th style={{ width: 78 }}>Date</th>
-                <th>Particulars</th>
-                <th style={{ textAlign: "right", width: 110 }}>Amount</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading && !data ? (
-                <tr>
-                  <td className="admin-muted" colSpan={6} style={{ textAlign: "center", padding: 24 }}>
-                    Loading ledger…
-                  </td>
-                </tr>
-              ) : rowCount === 0 ? (
-                <tr>
-                  <td className="admin-muted" colSpan={6} style={{ textAlign: "center", padding: 24 }}>
-                    No income or expense records found for this period.
-                  </td>
-                </tr>
-              ) : (
-                Array.from({ length: rowCount }).map((_, idx) => {
-                  const inc = incomeItems[idx];
-                  const exp = expenseItems[idx];
-                  return (
-                    <tr key={idx}>
-                      {/* LEFT: INCOME */}
-                      <td style={{ color: "var(--text-muted)", whiteSpace: "nowrap" }}>
-                        {inc ? formatShortDate(inc.donated_at) : ""}
-                      </td>
-                      <td>
-                        {inc ? (
-                          <div>
-                            <div style={{ fontWeight: 600 }}>{inc.donor_name}</div>
-                            <div style={{ fontSize: 11, color: "var(--text-muted)" }}>
-                              {MODE_LABELS[inc.mode] ?? inc.mode}
-                              {inc.receipt_no ? ` · #${inc.receipt_no}` : ""}
-                            </div>
-                          </div>
-                        ) : null}
-                      </td>
-                      <td
-                        className="ledger-amt ledger-divider"
-                        style={{ color: inc ? "var(--success)" : undefined }}
-                      >
-                        {inc ? formatCurrency(inc.amount) : ""}
-                      </td>
-
-                      {/* RIGHT: EXPENSE */}
-                      <td style={{ color: "var(--text-muted)", whiteSpace: "nowrap" }}>
-                        {exp ? formatShortDate(exp.expense_at) : ""}
-                      </td>
-                      <td>
-                        {exp ? (
-                          <div>
-                            <div style={{ fontWeight: 600 }}>{exp.description}</div>
-                            <div style={{ fontSize: 11, color: "var(--text-muted)" }}>
-                              {MODE_LABELS[exp.mode] ?? exp.mode}
-                              {exp.proof_url ? (
-                                <>
-                                  {" · "}
-                                  <a
-                                    href={exp.proof_url}
-                                    rel="noreferrer"
-                                    style={{ color: "var(--accent)", textDecoration: "underline" }}
-                                    target="_blank"
-                                  >
-                                    Proof
-                                  </a>
-                                </>
-                              ) : null}
-                            </div>
-                          </div>
-                        ) : null}
-                      </td>
-                      <td
-                        className="ledger-amt"
-                        style={{ color: exp ? "var(--danger)" : undefined }}
-                      >
-                        {exp ? formatCurrency(exp.amount) : ""}
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-            <tfoot>
-              {totalPages > 1 && (
-                <tr>
-                  <td colSpan={2} style={{ color: "var(--text-muted)", fontSize: 12 }}>
-                    Page Subtotal
-                  </td>
-                  <td className="ledger-amt ledger-divider" style={{ color: "var(--success)", fontSize: 12 }}>
-                    {formatCurrency(pageIncomeSubtotal)}
-                  </td>
-                  <td colSpan={2} style={{ color: "var(--text-muted)", fontSize: 12 }}>
-                    Page Subtotal
-                  </td>
-                  <td className="ledger-amt" style={{ color: "var(--danger)", fontSize: 12 }}>
-                    {formatCurrency(pageExpenseSubtotal)}
-                  </td>
-                </tr>
-              )}
-              <tr className="ledger-total-row">
-                <td colSpan={2}>Total Income ({summary?.incomeCount ?? 0})</td>
-                <td className="ledger-amt ledger-divider" style={{ color: "var(--success)" }}>
-                  {formatCurrency(summary?.totalIncome ?? 0)}
-                </td>
-                <td colSpan={2}>Total Expense ({summary?.expenseCount ?? 0})</td>
-                <td className="ledger-amt" style={{ color: "var(--danger)" }}>
-                  {formatCurrency(summary?.totalExpense ?? 0)}
-                </td>
-              </tr>
-              <tr className="ledger-balance-row">
-                <td colSpan={4}>Closing / Net Balance (Income − Expense)</td>
-                <td
-                  className="ledger-amt"
-                  colSpan={2}
-                  style={{
-                    fontSize: 14,
-                    color: (summary?.netBalance ?? 0) >= 0 ? "var(--success)" : "var(--danger)",
-                  }}
-                >
-                  {formatCurrency(summary?.netBalance ?? 0)}
-                </td>
-              </tr>
-            </tfoot>
-          </table>
-        </div>
-
-        {/* Pagination */}
-        <div className="admin-pagination">
-          <span>
-            Page {page} of {totalPages}
-          </span>
-          <div style={{ display: "flex", gap: 6 }}>
-            <button
-              className="admin-btn-secondary"
-              disabled={page <= 1}
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              style={{ height: 30, fontSize: 12 }}
-              type="button"
-            >
-              Previous
-            </button>
-            <button
-              className="admin-btn-secondary"
-              disabled={page >= totalPages}
-              onClick={() => setPage((p) => p + 1)}
-              style={{ height: 30, fontSize: 12 }}
-              type="button"
-            >
-              Next
-            </button>
-          </div>
-        </div>
-      </div>
+          {summary && (
+            <tr className="ledger-balance-row">
+              <td colSpan={5}>{summary.netBalance < 0 ? t("shortBy") : t("balanceLeft")}</td>
+              <td className={`ledger-amt ${summary.netBalance < 0 ? "s-out" : "s-in"}`}>{formatMoney(Math.abs(summary.netBalance))}</td>
+            </tr>
+          )}
+        </tbody>
+      </table>
     </div>
   );
 }

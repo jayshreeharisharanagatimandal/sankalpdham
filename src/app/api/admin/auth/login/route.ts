@@ -33,11 +33,14 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Email or password is incorrect." }, { status: 401 });
   }
 
-  const session = await getAdminSession();
+  // Use the same client that just signed in, so it sees the new session.
+  const session = await getAdminSession(supabase);
   if (!session?.permissions.includes("dashboard.view")) {
-    const { error: signOutError } = await supabase.auth.signOut();
-    if (signOutError) throw signOutError;
-    return NextResponse.json({ error: "This account does not have admin access." }, { status: 403 });
+    await supabase.auth.signOut();
+    return NextResponse.json(
+      { error: "This account is not allowed to use the app. Ask the admin to give you access." },
+      { status: 403 },
+    );
   }
 
   return NextResponse.json({ ok: true });

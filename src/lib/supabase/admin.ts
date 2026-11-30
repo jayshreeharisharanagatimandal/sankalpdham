@@ -1,7 +1,13 @@
 import { createClient } from "@supabase/supabase-js";
+import { createDemoClient, isDemoMode } from "@/lib/demo";
 import { getSupabaseServerConfig } from "./config";
 
 export function createAdminClient() {
+  if (isDemoMode()) {
+    // Local-only sample data; see src/lib/demo.
+    return createDemoClient() as unknown as ReturnType<typeof createClient>;
+  }
+
   const { url } = getSupabaseServerConfig();
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 

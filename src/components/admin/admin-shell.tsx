@@ -1,121 +1,250 @@
-import Link from "next/link";
-import type { ReactNode } from "react";
-import type { AdminSession } from "@/lib/auth/admin";
-import { ThemeToggle } from "@/components/admin/theme-toggle";
+"use client";
 
-type AdminShellProps = {
-  session: AdminSession;
-  activePath:
-    | "/admin"
-    | "/admin/analytics"
-    | "/admin/data-entry"
-    | "/admin/donations"
-    | "/admin/expenses"
-    | "/admin/users"
-    | "/admin/roles";
-  title: string;
-  children: ReactNode;
+import Image from "next/image";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useCallback, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { ThemeIconButton, ThemeToggle } from "@/components/admin/theme-toggle";
+import {
+  ChartIcon,
+  ChevronRightIcon,
+  HomeIcon,
+  InIcon,
+  LogoutIcon,
+  OutIcon,
+  SettingsIcon,
+  ShieldIcon,
+  UsersIcon,
+} from "@/components/admin/icons";
+import { ConfirmDialog, Sheet } from "@/components/admin/simple-ui";
+import { InstallAppButton } from "@/components/pwa";
+import { siteConfig } from "@/config/site";
+import { LanguageSwitch, useI18n } from "@/lib/i18n/client";
+import type { MessageKey } from "@/lib/i18n/messages";
+
+export type NavHref =
+  | "/admin"
+  | "/admin/donations"
+  | "/admin/expenses"
+  | "/admin/analytics"
+  | "/admin/users"
+  | "/admin/roles";
+
+type NavDef = {
+  href: NavHref;
+  label: MessageKey;
+  perm: string;
+  icon: ComponentType<{ size?: number }>;
+  /** Shown in the phone's bottom tab bar. */
+  tab: boolean;
 };
 
-const NAV_ITEMS = [
-  { href: "/admin" as const, label: "Overview", perm: "dashboard.view" },
-  { href: "/admin/analytics" as const, label: "Analytics", perm: "analytics.view" },
-  { href: "/admin/donations" as const, label: "Donations", perm: "donations.view" },
-  { href: "/admin/expenses" as const, label: "Expenses", perm: "expenses.view" },
-  { href: "/admin/users" as const, label: "Users", perm: "users.read" },
-  { href: "/admin/roles" as const, label: "Roles & Permissions", perm: "roles.manage" },
-] satisfies { href: AdminShellProps["activePath"]; label: string; perm: string }[];
+export const NAV_ITEMS: NavDef[] = [
+  { href: "/admin", label: "nav.home", perm: "dashboard.view", icon: HomeIcon, tab: true },
+  { href: "/admin/donations", label: "nav.donations", perm: "donations.view", icon: InIcon, tab: true },
+  { href: "/admin/expenses", label: "nav.expenses", perm: "expenses.view", icon: OutIcon, tab: true },
+  { href: "/admin/analytics", label: "nav.reports", perm: "analytics.view", icon: ChartIcon, tab: true },
+  { href: "/admin/users", label: "nav.users", perm: "users.read", icon: UsersIcon, tab: false },
+  { href: "/admin/roles", label: "nav.roles", perm: "roles.manage", icon: ShieldIcon, tab: false },
+];
 
-export function AdminShell({ session, activePath, title, children }: AdminShellProps) {
-  const perms = new Set(session.permissions);
-  const visibleNav = NAV_ITEMS.filter((item) => perms.has(item.perm));
+function activeHref(pathname: string): NavHref | null {
+  const match = [...NAV_ITEMS]
+    .sort((a, b) => b.href.length - a.href.length)
+    .find((i) => pathname === i.href || pathname.startsWith(`${i.href}/`));
+  return match?.href ?? null;
+}
+
+/** Sign-out button that asks "Sign out?" first. */
+function SignOutButton({ block = false, iconOnly = false }: { block?: boolean; iconOnly?: boolean }) {
+  const { t } = useI18n();
+  const formRef = useRef<HTMLFormElement | null>(null);
+  const [asking, setAsking] = useState(false);
+  const [leaving, setLeaving] = useState(false);
 
   return (
-    <div className="admin-shell">
-      {/* ── Desktop sidebar ── */}
-      <aside className="admin-sidebar">
-        <Link className="admin-brand" href="/admin">
-          <div className="admin-brand-mark">S</div>
-          <span>Sankalpdham</span>
+    <>
+      <form action="/api/admin/auth/logout" method="post" ref={formRef}>
+        <button
+          aria-label={t("signOut")}
+          className={iconOnly ? "s-icon-btn s-icon-btn-soft" : `s-btn s-btn-signout${block ? " s-btn-block" : ""}`}
+          onClick={() => setAsking(true)}
+          title={t("signOut")}
+          type="button"
+        >
+          <LogoutIcon size={20} />
+          {!iconOnly && t("signOut")}
+        </button>
+      </form>
+      <ConfirmDialog
+        busy={leaving}
+        busyLabel={t("signingOut")}
+        confirmLabel={t("yesSignOut")}
+        message={t("signOutMsg")}
+        onCancel={() => setAsking(false)}
+        onConfirm={() => {
+          setLeaving(true);
+          formRef.current?.submit();
+        }}
+        open={asking}
+        title={t("signOutQ")}
+      />
+    </>
+  );
+}
+
+/**
+ * The menu, top bar and bottom tabs. Lives in the admin layout, so it stays on
+ * screen while pages change (only the content area reloads).
+ */
+export function AdminFrame({
+  email,
+  roleName,
+  permissions,
+  children,
+}: {
+  email: string;
+  roleName: string;
+  permissions: string[];
+  children: ReactNode;
+}) {
+  const pathname = usePathname();
+  const { t } = useI18n();
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const closeSettings = useCallback(() => setSettingsOpen(false), []);
+
+  const perms = new Set(permissions);
+  const visibleNav = NAV_ITEMS.filter((item) => perms.has(item.perm));
+  const tabs = visibleNav.filter((item) => item.tab);
+  const extraNav = visibleNav.filter((item) => !item.tab);
+  const active = activeHref(pathname);
+  const initial = email.charAt(0).toUpperCase();
+
+  return (
+    <div className="s-shell">
+      {/* ── Computer: left menu ── */}
+      <aside className="s-sidebar">
+        <Link aria-label={siteConfig.name} className="s-side-logo" href="/admin">
+          <Image alt={siteConfig.name} height={174} priority src={siteConfig.logo.color} width={192} />
         </Link>
 
-        <p className="admin-nav-section">Menu</p>
-        <nav className="admin-nav">
-          {visibleNav.map((item) => (
+        <nav className="s-side-nav">
+          {visibleNav.map(({ href, label, icon: Icon }) => (
             <Link
-              key={item.href}
-              href={item.href}
-              className={`admin-nav-item${activePath === item.href ? " active" : ""}`}
+              aria-current={active === href ? "page" : undefined}
+              className={`s-side-link${active === href ? " active" : ""}`}
+              href={href}
+              key={href}
             >
-              {item.label}
+              <span className="s-side-icon"><Icon size={20} /></span>
+              {t(label)}
             </Link>
           ))}
         </nav>
 
-        <div className="admin-sidebar-footer">
-          <div style={{ marginBottom: 10 }}>
-            <ThemeToggle />
-          </div>
-          <div className="admin-sidebar-user">
-            <strong>{session.email}</strong>
-            <small>{session.roleName}</small>
-          </div>
-          <form action="/api/admin/auth/logout" className="admin-signout-form" method="post">
-            <button type="submit">Sign out</button>
-          </form>
+        <div className="s-side-prefs">
+          <LanguageSwitch compact />
+          <ThemeToggle />
+        </div>
+
+        <div className="s-side-user-card">
+          <span className="s-avatar">{initial}</span>
+          <span className="s-side-user">
+            <strong title={email}>{email}</strong>
+            <small>{roleName}</small>
+          </span>
+          <button
+            aria-label={t("settings")}
+            className="s-icon-btn s-icon-btn-soft"
+            onClick={() => setSettingsOpen(true)}
+            title={t("settings")}
+            type="button"
+          >
+            <SettingsIcon size={20} />
+          </button>
+          <SignOutButton iconOnly />
         </div>
       </aside>
 
-      {/* ── Mobile header ── */}
-      <div className="admin-mobile-header">
-        <div className="admin-mobile-header-top">
-          <Link className="admin-brand" href="/admin">
-            <div className="admin-brand-mark">S</div>
-            <span>Sankalpdham</span>
+      <div className="s-main">
+        {/* ── Phone: top bar ── */}
+        <header className="s-topbar">
+          <Link className="s-brand" href="/admin">
+            <span className="s-topbar-mark">
+              <Image alt="" height={30} src={siteConfig.logo.markColor} width={52} />
+            </span>
+            <span className="s-topbar-title">{siteConfig.name}</span>
           </Link>
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <ThemeToggle />
-            <form action="/api/admin/auth/logout" method="post">
-              <button className="admin-btn-secondary" type="submit" style={{ height: 32, fontSize: 12 }}>
-                Sign out
-              </button>
-            </form>
-          </div>
-        </div>
-        <nav className="admin-mobile-nav">
-          {visibleNav.map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={`admin-mobile-nav-item${activePath === item.href ? " active" : ""}`}
-            >
-              {item.label}
-            </Link>
-          ))}
-        </nav>
-      </div>
-
-      {/* ── Content ── */}
-      <main className="admin-content">
-        {/* Desktop topbar */}
-        <header className="admin-topbar">
-          <span className="admin-topbar-breadcrumb">
-            Workspace <span style={{ color: "var(--text-xmuted)", margin: "0 6px" }}>/</span>
-            <strong>{title}</strong>
-          </span>
-          <div className="admin-topbar-right" style={{ display: "flex", alignItems: "center", gap: 12 }}>
-            <ThemeToggle />
-            <div className="admin-topbar-user">
-              <span className="admin-topbar-email">{session.email}</span>
-              <div className="admin-topbar-avatar">
-                {session.email.slice(0, 1).toUpperCase()}
-              </div>
-            </div>
+          <div className="s-topbar-actions">
+            <LanguageSwitch compact short />
+            <ThemeIconButton />
+          <button
+            aria-label={t("settings")}
+            className="s-avatar s-avatar-btn"
+            onClick={() => setSettingsOpen(true)}
+            title={t("settings")}
+            type="button"
+          >
+            {initial}
+          </button>
           </div>
         </header>
 
-        <div className="admin-page">{children}</div>
-      </main>
+        <main className="s-page">{children}</main>
+      </div>
+
+      {/* ── Phone: bottom tabs (like WhatsApp) ── */}
+      <nav aria-label={t("nav.main")} className="s-tabbar">
+        {tabs.map(({ href, label, icon: Icon }) => (
+          <Link
+            aria-current={active === href ? "page" : undefined}
+            className={`s-tab${active === href ? " active" : ""}`}
+            href={href}
+            key={href}
+          >
+            <span className="s-tab-icon"><Icon size={24} /></span>
+            <span className="s-tab-label">{t(label)}</span>
+          </Link>
+        ))}
+      </nav>
+
+      {/* ── Settings: language, colour, install, admin pages, sign out ── */}
+      <Sheet onClose={closeSettings} open={settingsOpen} title={t("settings")}>
+        <div className="s-stack">
+          <div className="s-profile">
+            <span className="s-avatar s-avatar-lg">{initial}</span>
+            <span className="s-side-user">
+              <strong>{email}</strong>
+              <small>{roleName}</small>
+            </span>
+          </div>
+
+          <div className="s-setting">
+            <span className="s-label">{t("language")}</span>
+            <LanguageSwitch />
+          </div>
+          <div className="s-setting">
+            <span className="s-label">{t("screenColour")}</span>
+            <ThemeToggle />
+          </div>
+
+          <InstallAppButton block />
+
+          {extraNav.length > 0 && (
+            <div className="s-list">
+              {extraNav.map(({ href, label, icon: Icon }) => (
+                <Link className="s-entry" href={href} key={href} onClick={closeSettings}>
+                  <span className="s-entry-avatar"><Icon size={22} /></span>
+                  <span className="s-entry-text"><span className="s-entry-title">{t(label)}</span></span>
+                  <ChevronRightIcon size={20} />
+                </Link>
+              ))}
+            </div>
+          )}
+
+          <SignOutButton block />
+        </div>
+      </Sheet>
     </div>
   );
 }

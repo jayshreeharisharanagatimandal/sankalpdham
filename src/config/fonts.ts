@@ -1,11 +1,27 @@
-import { Be_Vietnam_Pro, Geist_Mono } from "next/font/google";
+import { Baloo_Bhai_2, Geist_Mono, Hanken_Grotesk, Noto_Sans_Devanagari } from "next/font/google";
 
-export const beVietnamPro = Be_Vietnam_Pro({
+/** English text (same family as anadishreekrushnanarayan.com). */
+export const hanken = Hanken_Grotesk({
   subsets: ["latin"],
-  weight: ["300", "400", "500", "600", "700"],
-  style: ["normal"],
+  weight: "variable",
   display: "swap",
-  variable: "--font-be-vietnam-pro",
+  variable: "--font-latin",
+});
+
+/** Gujarati text. */
+export const balooBhai = Baloo_Bhai_2({
+  subsets: ["gujarati", "latin"],
+  weight: "variable",
+  display: "swap",
+  variable: "--font-gujarati",
+});
+
+/** Hindi text. */
+export const notoDevanagari = Noto_Sans_Devanagari({
+  subsets: ["devanagari"],
+  weight: "variable",
+  display: "swap",
+  variable: "--font-devanagari",
 });
 
 export const geistMono = Geist_Mono({
