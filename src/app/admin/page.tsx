@@ -88,20 +88,6 @@ export default async function AdminPage() {
             </Link>
           </div>
         )}
-        {perms.has("data_entry.view") && (
-          <div className="admin-card">
-            <h2 className="admin-card-title">Data Entry</h2>
-            <p className="admin-card-desc">
-              {perms.has("data_entry.write")
-                ? "Create and update project records."
-                : "View project records (read-only)."}
-            </p>
-            <Link className="admin-btn-primary" href="/admin/data-entry"
-              style={{ display: "inline-flex", textDecoration: "none" }}>
-              Open Data Entry
-            </Link>
-          </div>
-        )}
         {perms.has("users.read") && (
           <div className="admin-card">
             <h2 className="admin-card-title">Users</h2>

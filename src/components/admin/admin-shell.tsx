@@ -22,7 +22,6 @@ const NAV_ITEMS = [
   { href: "/admin/analytics" as const, label: "Analytics", perm: "analytics.view" },
   { href: "/admin/donations" as const, label: "Donations", perm: "donations.view" },
   { href: "/admin/expenses" as const, label: "Expenses", perm: "expenses.view" },
-  { href: "/admin/data-entry" as const, label: "Data Entry", perm: "data_entry.view" },
   { href: "/admin/users" as const, label: "Users", perm: "users.read" },
   { href: "/admin/roles" as const, label: "Roles & Permissions", perm: "roles.manage" },
 ] satisfies { href: AdminShellProps["activePath"]; label: string; perm: string }[];
