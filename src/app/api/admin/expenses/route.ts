@@ -35,12 +35,12 @@ export async function POST(request: Request) {
   if (typeof body !== "object" || body === null)
     return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
 
-  const { description, amount, proof_path, proof_url, expense_at } =
+  const { description, amount, mode, proof_path, proof_url, expense_at } =
     body as Record<string, unknown>;
 
   if (
     typeof description !== "string" || !description.trim() ||
-    typeof amount !== "number" || amount <= 0
+    typeof amount !== "number" || !Number.isFinite(amount) || amount <= 0
   ) {
     return NextResponse.json(
       { error: "Description and a positive amount are required." },
@@ -52,6 +52,7 @@ export async function POST(request: Request) {
   const { data, error } = await admin.from("expenses").insert({
     description: description.trim(),
     amount,
+    mode: typeof mode === "string" && mode ? mode : "offline",
     proof_path: typeof proof_path === "string" && proof_path ? proof_path : null,
     proof_url: typeof proof_url === "string" && proof_url ? proof_url : null,
     expense_at: typeof expense_at === "string" && expense_at ? expense_at : new Date().toISOString().slice(0, 10),

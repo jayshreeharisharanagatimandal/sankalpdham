@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { AdminSession } from "@/lib/auth/admin";
+import { ThemeToggle } from "@/components/admin/theme-toggle";
 
 type AdminShellProps = {
   session: AdminSession;
@@ -62,11 +63,14 @@ export function AdminShell({ session, activePath, title, children }: AdminShellP
             <div className="admin-brand-mark">S</div>
             <span>Sankalpdham</span>
           </Link>
-          <form action="/api/admin/auth/logout" method="post">
-            <button className="admin-btn-secondary" type="submit" style={{ height: 32, fontSize: 12 }}>
-              Sign out
-            </button>
-          </form>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <ThemeToggle />
+            <form action="/api/admin/auth/logout" method="post">
+              <button className="admin-btn-secondary" type="submit" style={{ height: 32, fontSize: 12 }}>
+                Sign out
+              </button>
+            </form>
+          </div>
         </div>
         <nav className="admin-mobile-nav">
           {visibleNav.map((item) => (
@@ -89,7 +93,8 @@ export function AdminShell({ session, activePath, title, children }: AdminShellP
             Workspace <span style={{ color: "var(--text-xmuted)", margin: "0 6px" }}>/</span>
             <strong>{title}</strong>
           </span>
-          <div className="admin-topbar-right">
+          <div className="admin-topbar-right" style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            <ThemeToggle />
             <div className="admin-topbar-user">
               <span className="admin-topbar-email">{session.email}</span>
               <div className="admin-topbar-avatar">

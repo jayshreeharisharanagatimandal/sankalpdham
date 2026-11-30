@@ -7,10 +7,19 @@ type Expense = {
   id: string;
   description: string;
   amount: number;
+  mode: string;
   proof_path: string | null;
   proof_url: string | null;
   expense_at: string;
   created_at: string;
+};
+
+const MODE_LABELS: Record<string, string> = {
+  offline: "Offline / Cash",
+  online: "Online",
+  upi: "UPI",
+  cheque: "Cheque",
+  bank_transfer: "Bank Transfer",
 };
 
 function formatCurrency(n: number) {
@@ -30,6 +39,8 @@ export function ExpensesManager({ canWrite }: { canWrite: boolean }) {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [viewingItem, setViewingItem] = useState<Expense | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [compressing, setCompressing] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -40,9 +51,12 @@ export function ExpensesManager({ canWrite }: { canWrite: boolean }) {
   /* form state */
   const [description, setDescription] = useState("");
   const [amount, setAmount] = useState("");
+  const [mode, setMode] = useState("offline");
   const [expenseAt, setExpenseAt] = useState(new Date().toISOString().slice(0, 10));
   const [proofFile, setProofFile] = useState<File | null>(null);
   const [proofPreviewUrl, setProofPreviewUrl] = useState<string | null>(null);
+  const [existingProofPath, setExistingProofPath] = useState<string | null>(null);
+  const [existingProofUrl, setExistingProofUrl] = useState<string | null>(null);
   const [proofName, setProofName] = useState<string | null>(null);
   const [proofSizeKb, setProofSizeKb] = useState<string | null>(null);
   const [proofIsPdf, setProofIsPdf] = useState(false);
@@ -90,6 +104,56 @@ export function ExpensesManager({ canWrite }: { canWrite: boolean }) {
     };
   }, []);
 
+  function clearProof() {
+    if (proofPreviewUrl && proofPreviewUrl.startsWith("blob:")) {
+      URL.revokeObjectURL(proofPreviewUrl);
+    }
+    setProofFile(null);
+    setProofPreviewUrl(null);
+    setExistingProofPath(null);
+    setExistingProofUrl(null);
+    setProofName(null);
+    setProofSizeKb(null);
+    setProofIsPdf(false);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
+  }
+
+  function resetForm() {
+    setEditingId(null);
+    setDescription("");
+    setAmount("");
+    setMode("offline");
+    setExpenseAt(new Date().toISOString().slice(0, 10));
+    clearProof();
+    setShowForm(false);
+  }
+
+  function openCreate() {
+    resetForm();
+    setViewingItem(null);
+    setShowForm(true);
+  }
+
+  function openEdit(item: Expense) {
+    setViewingItem(null);
+    clearProof();
+    setEditingId(item.id);
+    setDescription(item.description);
+    setAmount(String(item.amount));
+    setMode(item.mode || "offline");
+    setExpenseAt(item.expense_at.slice(0, 10));
+    setExistingProofPath(item.proof_path);
+    setExistingProofUrl(item.proof_url);
+    if (item.proof_url) {
+      setProofPreviewUrl(item.proof_url);
+      setProofName("Current proof");
+      setProofIsPdf(isPdfPath(item.proof_path));
+    }
+    setShowForm(true);
+  }
+
   async function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -100,12 +164,14 @@ export function ExpensesManager({ canWrite }: { canWrite: boolean }) {
       const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
       const preparedFile = isPdf ? file : await compressImageToMaxBytes(file, 50 * 1024);
 
-      if (proofPreviewUrl) {
+      if (proofPreviewUrl && proofPreviewUrl.startsWith("blob:")) {
         URL.revokeObjectURL(proofPreviewUrl);
       }
 
       setProofFile(preparedFile);
       setProofPreviewUrl(URL.createObjectURL(preparedFile));
+      setExistingProofPath(null);
+      setExistingProofUrl(null);
       setProofName(preparedFile.name);
       setProofSizeKb(`${(preparedFile.size / 1024).toFixed(1)} KB`);
       setProofIsPdf(isPdf);
@@ -116,28 +182,14 @@ export function ExpensesManager({ canWrite }: { canWrite: boolean }) {
     }
   }
 
-  function clearProof() {
-    if (proofPreviewUrl) {
-      URL.revokeObjectURL(proofPreviewUrl);
-    }
-    setProofFile(null);
-    setProofPreviewUrl(null);
-    setProofName(null);
-    setProofSizeKb(null);
-    setProofIsPdf(false);
-    if (fileInputRef.current) {
-      fileInputRef.current.value = "";
-    }
-  }
-
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError("");
     setMessage("");
     setSubmitting(true);
     try {
-      let uploadedPath: string | null = null;
-      let uploadedUrl: string | null = null;
+      let uploadedPath: string | null = existingProofPath;
+      let uploadedUrl: string | null = existingProofUrl;
 
       if (proofFile) {
         const formData = new FormData();
@@ -156,12 +208,16 @@ export function ExpensesManager({ canWrite }: { canWrite: boolean }) {
         uploadedUrl = uploadJson.url;
       }
 
-      const res = await fetch("/api/admin/expenses", {
-        method: "POST",
+      const url = editingId ? `/api/admin/expenses/${editingId}` : "/api/admin/expenses";
+      const method = editingId ? "PATCH" : "POST";
+
+      const res = await fetch(url, {
+        method,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           description,
           amount: parseFloat(amount),
+          mode,
           expense_at: expenseAt,
           proof_path: uploadedPath,
           proof_url: uploadedUrl,
@@ -169,15 +225,12 @@ export function ExpensesManager({ canWrite }: { canWrite: boolean }) {
       });
       const json = (await res.json()) as { error?: string };
       if (!res.ok) {
-        setError(json.error ?? "Failed to record expense.");
+        setError(json.error ?? "Failed to save expense.");
         return;
       }
-      setDescription("");
-      setAmount("");
-      setExpenseAt(new Date().toISOString().slice(0, 10));
-      clearProof();
-      setShowForm(false);
-      setMessage("Expense recorded successfully.");
+      const wasEditing = Boolean(editingId);
+      resetForm();
+      setMessage(wasEditing ? "Expense updated successfully." : "Expense recorded successfully.");
       await load();
     } catch {
       setError("Network error.");
@@ -197,6 +250,8 @@ export function ExpensesManager({ canWrite }: { canWrite: boolean }) {
         setError(json.error ?? "Failed to delete.");
         return;
       }
+      if (viewingItem?.id === id) setViewingItem(null);
+      if (editingId === id) resetForm();
       setMessage("Expense deleted.");
       await load();
     } catch {
@@ -229,12 +284,89 @@ export function ExpensesManager({ canWrite }: { canWrite: boolean }) {
       {error && <p className="admin-banner admin-banner-error">{error}</p>}
       {message && <p className="admin-banner admin-banner-ok">{message}</p>}
 
-      {/* Add expense button / form */}
+      {/* View details drawer */}
+      {viewingItem && (
+        <div className="admin-drawer">
+          <div className="admin-drawer-header">
+            <div>
+              <h2 className="admin-drawer-title">Expense details</h2>
+              <p className="admin-drawer-desc">Recorded on {formatDate(viewingItem.created_at)}</p>
+            </div>
+            <div style={{ display: "flex", gap: 8 }}>
+              {canWrite && (
+                <button className="admin-btn-secondary" onClick={() => openEdit(viewingItem)} type="button">
+                  Edit
+                </button>
+              )}
+              <button className="admin-btn-secondary" onClick={() => setViewingItem(null)} type="button">
+                Close
+              </button>
+            </div>
+          </div>
+          <div className="admin-drawer-body">
+            <dl className="admin-dl">
+              <div className="admin-dl-row">
+                <dt className="admin-dl-dt">Expense</dt>
+                <dd className="admin-dl-dd" style={{ fontWeight: 600 }}>{viewingItem.description}</dd>
+              </div>
+              <div className="admin-dl-row">
+                <dt className="admin-dl-dt">Amount</dt>
+                <dd className="admin-dl-dd" style={{ fontWeight: 700 }}>{formatCurrency(viewingItem.amount)}</dd>
+              </div>
+              <div className="admin-dl-row">
+                <dt className="admin-dl-dt">Payment mode</dt>
+                <dd className="admin-dl-dd">
+                  <span className="badge badge-neutral">{MODE_LABELS[viewingItem.mode] ?? viewingItem.mode}</span>
+                </dd>
+              </div>
+              <div className="admin-dl-row">
+                <dt className="admin-dl-dt">Date</dt>
+                <dd className="admin-dl-dd">{formatDate(viewingItem.expense_at)}</dd>
+              </div>
+              <div className="admin-dl-row">
+                <dt className="admin-dl-dt">Proof</dt>
+                <dd className="admin-dl-dd">
+                  {viewingItem.proof_url ? (
+                    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                      {!isPdfPath(viewingItem.proof_path) && (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          alt="Expense proof"
+                          src={viewingItem.proof_url}
+                          style={{
+                            maxWidth: 240,
+                            maxHeight: 240,
+                            objectFit: "contain",
+                            borderRadius: "var(--radius-sm)",
+                            border: "1px solid var(--border)",
+                          }}
+                        />
+                      )}
+                      <a
+                        href={viewingItem.proof_url}
+                        rel="noreferrer"
+                        style={{ color: "var(--accent)", textDecoration: "underline", fontSize: 13 }}
+                        target="_blank"
+                      >
+                        {isPdfPath(viewingItem.proof_path) ? "Open PDF proof" : "Open full image"}
+                      </a>
+                    </div>
+                  ) : (
+                    "—"
+                  )}
+                </dd>
+              </div>
+            </dl>
+          </div>
+        </div>
+      )}
+
+      {/* Add / Edit expense button / form */}
       {canWrite && (
         <>
           {!showForm ? (
             <div>
-              <button className="admin-btn-primary" onClick={() => setShowForm(true)} type="button">
+              <button className="admin-btn-primary" onClick={openCreate} type="button">
                 Record expense
               </button>
             </div>
@@ -242,10 +374,10 @@ export function ExpensesManager({ canWrite }: { canWrite: boolean }) {
             <div className="admin-drawer">
               <div className="admin-drawer-header">
                 <div>
-                  <h2 className="admin-drawer-title">Record an expense</h2>
-                  <p className="admin-drawer-desc">Enter what the expense was for, the amount, and attach proof if available.</p>
+                  <h2 className="admin-drawer-title">{editingId ? "Edit expense" : "Record an expense"}</h2>
+                  <p className="admin-drawer-desc">Enter what the expense was for, the amount, payment mode, and attach proof if available.</p>
                 </div>
-                <button className="admin-btn-secondary" onClick={() => setShowForm(false)} type="button">
+                <button className="admin-btn-secondary" onClick={resetForm} type="button">
                   Cancel
                 </button>
               </div>
@@ -277,6 +409,14 @@ export function ExpensesManager({ canWrite }: { canWrite: boolean }) {
                         type="number"
                         value={amount}
                       />
+                    </div>
+                    <div className="admin-form-field">
+                      <label>Payment mode</label>
+                      <select onChange={(e) => setMode(e.target.value)} value={mode}>
+                        {Object.entries(MODE_LABELS).map(([val, label]) => (
+                          <option key={val} value={val}>{label}</option>
+                        ))}
+                      </select>
                     </div>
                     <div className="admin-form-field">
                       <label>Date</label>
@@ -359,7 +499,7 @@ export function ExpensesManager({ canWrite }: { canWrite: boolean }) {
 
                   <div>
                     <button className="admin-btn-primary" disabled={submitting || compressing} type="submit">
-                      {submitting ? "Saving…" : compressing ? "Compressing…" : "Save expense"}
+                      {submitting ? "Saving…" : compressing ? "Compressing…" : editingId ? "Update expense" : "Save expense"}
                     </button>
                   </div>
                 </form>
@@ -394,9 +534,10 @@ export function ExpensesManager({ canWrite }: { canWrite: boolean }) {
                 <tr>
                   <th>Expense</th>
                   <th>Amount</th>
+                  <th>Mode</th>
                   <th>Date</th>
                   <th>Proof</th>
-                  {canWrite && <th></th>}
+                  <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -404,6 +545,7 @@ export function ExpensesManager({ canWrite }: { canWrite: boolean }) {
                   <tr key={item.id}>
                     <td style={{ fontWeight: 600 }}>{item.description}</td>
                     <td style={{ fontWeight: 700 }}>{formatCurrency(item.amount)}</td>
+                    <td><span className="badge badge-neutral">{MODE_LABELS[item.mode] ?? item.mode}</span></td>
                     <td style={{ color: "var(--text-muted)", whiteSpace: "nowrap" }}>{formatDate(item.expense_at)}</td>
                     <td>
                       {item.proof_url ? (
@@ -433,19 +575,39 @@ export function ExpensesManager({ canWrite }: { canWrite: boolean }) {
                         <span style={{ color: "var(--text-muted)" }}>—</span>
                       )}
                     </td>
-                    {canWrite && (
-                      <td>
+                    <td>
+                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                         <button
-                          className="admin-btn-danger"
-                          disabled={deletingId === item.id}
-                          onClick={() => void handleDelete(item.id)}
+                          className="admin-btn-secondary"
+                          onClick={() => setViewingItem(item)}
                           style={{ height: 30, fontSize: 12 }}
                           type="button"
                         >
-                          {deletingId === item.id ? "…" : "Delete"}
+                          View
                         </button>
-                      </td>
-                    )}
+                        {canWrite && (
+                          <>
+                            <button
+                              className="admin-btn-secondary"
+                              onClick={() => openEdit(item)}
+                              style={{ height: 30, fontSize: 12 }}
+                              type="button"
+                            >
+                              Edit
+                            </button>
+                            <button
+                              className="admin-btn-danger"
+                              disabled={deletingId === item.id}
+                              onClick={() => void handleDelete(item.id)}
+                              style={{ height: 30, fontSize: 12 }}
+                              type="button"
+                            >
+                              {deletingId === item.id ? "…" : "Delete"}
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>

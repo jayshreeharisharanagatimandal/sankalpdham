@@ -24,6 +24,7 @@ const MODE_LABELS: Record<string, string> = {
 function formatCurrency(n: number) {
   return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 }).format(n);
 }
+
 function formatDate(d: string) {
   return new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric" }).format(new Date(d));
 }
@@ -33,6 +34,8 @@ export function DonationsManager({ canWrite }: { canWrite: boolean }) {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [viewingItem, setViewingItem] = useState<Donation | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -51,11 +54,17 @@ export function DonationsManager({ canWrite }: { canWrite: boolean }) {
     try {
       const res = await fetch("/api/admin/donations");
       const json = (await res.json()) as { donations?: Donation[]; total?: number; error?: string };
-      if (!res.ok) { setError(json.error ?? "Failed to load donations."); return; }
+      if (!res.ok) {
+        setError(json.error ?? "Failed to load donations.");
+        return;
+      }
       setDonations(json.donations ?? []);
       setTotal(json.total ?? 0);
-    } catch { setError("Network error."); }
-    finally { setLoading(false); }
+    } catch {
+      setError("Network error.");
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -81,12 +90,45 @@ export function DonationsManager({ canWrite }: { canWrite: boolean }) {
     return () => { active = false; };
   }, []);
 
+  function resetForm() {
+    setEditingId(null);
+    setDonorName("");
+    setAmount("");
+    setMode("offline");
+    setReceiptNo("");
+    setNotes("");
+    setDonatedAt(new Date().toISOString().slice(0, 10));
+    setShowForm(false);
+  }
+
+  function openCreate() {
+    resetForm();
+    setViewingItem(null);
+    setShowForm(true);
+  }
+
+  function openEdit(d: Donation) {
+    setViewingItem(null);
+    setEditingId(d.id);
+    setDonorName(d.donor_name);
+    setAmount(String(d.amount));
+    setMode(d.mode || "offline");
+    setReceiptNo(d.receipt_no ?? "");
+    setNotes(d.notes ?? "");
+    setDonatedAt(d.donated_at.slice(0, 10));
+    setShowForm(true);
+  }
+
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    setError(""); setMessage(""); setSubmitting(true);
+    setError("");
+    setMessage("");
+    setSubmitting(true);
     try {
-      const res = await fetch("/api/admin/donations", {
-        method: "POST",
+      const url = editingId ? `/api/admin/donations/${editingId}` : "/api/admin/donations";
+      const method = editingId ? "PATCH" : "POST";
+      const res = await fetch(url, {
+        method,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           donor_name: donorName,
@@ -98,26 +140,41 @@ export function DonationsManager({ canWrite }: { canWrite: boolean }) {
         }),
       });
       const json = (await res.json()) as { error?: string };
-      if (!res.ok) { setError(json.error ?? "Failed to record donation."); return; }
-      setDonorName(""); setAmount(""); setMode("offline"); setReceiptNo(""); setNotes("");
-      setDonatedAt(new Date().toISOString().slice(0, 10));
-      setShowForm(false);
-      setMessage("Donation recorded successfully.");
+      if (!res.ok) {
+        setError(json.error ?? "Failed to save donation.");
+        return;
+      }
+      const wasEditing = Boolean(editingId);
+      resetForm();
+      setMessage(wasEditing ? "Donation updated successfully." : "Donation recorded successfully.");
       await load();
-    } catch { setError("Network error."); }
-    finally { setSubmitting(false); }
+    } catch {
+      setError("Network error.");
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   async function handleDelete(id: string) {
-    setError(""); setMessage(""); setDeletingId(id);
+    setError("");
+    setMessage("");
+    setDeletingId(id);
     try {
       const res = await fetch(`/api/admin/donations/${id}`, { method: "DELETE" });
       const json = (await res.json()) as { error?: string };
-      if (!res.ok) { setError(json.error ?? "Failed to delete."); return; }
+      if (!res.ok) {
+        setError(json.error ?? "Failed to delete.");
+        return;
+      }
+      if (viewingItem?.id === id) setViewingItem(null);
+      if (editingId === id) resetForm();
       setMessage("Donation deleted.");
       await load();
-    } catch { setError("Network error."); }
-    finally { setDeletingId(null); }
+    } catch {
+      setError("Network error.");
+    } finally {
+      setDeletingId(null);
+    }
   }
 
   const grandTotal = donations.reduce((s, d) => s + d.amount, 0);
@@ -141,12 +198,64 @@ export function DonationsManager({ canWrite }: { canWrite: boolean }) {
       {error && <p className="admin-banner admin-banner-error">{error}</p>}
       {message && <p className="admin-banner admin-banner-ok">{message}</p>}
 
-      {/* Add donation button / form */}
+      {/* View details drawer */}
+      {viewingItem && (
+        <div className="admin-drawer">
+          <div className="admin-drawer-header">
+            <div>
+              <h2 className="admin-drawer-title">Donation details</h2>
+              <p className="admin-drawer-desc">Recorded on {formatDate(viewingItem.created_at)}</p>
+            </div>
+            <div style={{ display: "flex", gap: 8 }}>
+              {canWrite && (
+                <button className="admin-btn-secondary" onClick={() => openEdit(viewingItem)} type="button">
+                  Edit
+                </button>
+              )}
+              <button className="admin-btn-secondary" onClick={() => setViewingItem(null)} type="button">
+                Close
+              </button>
+            </div>
+          </div>
+          <div className="admin-drawer-body">
+            <dl className="admin-dl">
+              <div className="admin-dl-row">
+                <dt className="admin-dl-dt">Donor name</dt>
+                <dd className="admin-dl-dd" style={{ fontWeight: 600 }}>{viewingItem.donor_name}</dd>
+              </div>
+              <div className="admin-dl-row">
+                <dt className="admin-dl-dt">Amount</dt>
+                <dd className="admin-dl-dd" style={{ fontWeight: 700 }}>{formatCurrency(viewingItem.amount)}</dd>
+              </div>
+              <div className="admin-dl-row">
+                <dt className="admin-dl-dt">Mode</dt>
+                <dd className="admin-dl-dd">
+                  <span className="badge badge-neutral">{MODE_LABELS[viewingItem.mode] ?? viewingItem.mode}</span>
+                </dd>
+              </div>
+              <div className="admin-dl-row">
+                <dt className="admin-dl-dt">Date</dt>
+                <dd className="admin-dl-dd">{formatDate(viewingItem.donated_at)}</dd>
+              </div>
+              <div className="admin-dl-row">
+                <dt className="admin-dl-dt">Receipt number</dt>
+                <dd className="admin-dl-dd">{viewingItem.receipt_no ?? "—"}</dd>
+              </div>
+              <div className="admin-dl-row">
+                <dt className="admin-dl-dt">Notes</dt>
+                <dd className="admin-dl-dd">{viewingItem.notes ?? "—"}</dd>
+              </div>
+            </dl>
+          </div>
+        </div>
+      )}
+
+      {/* Add / Edit donation button / form */}
       {canWrite && (
         <>
           {!showForm ? (
             <div>
-              <button className="admin-btn-primary" onClick={() => setShowForm(true)} type="button">
+              <button className="admin-btn-primary" onClick={openCreate} type="button">
                 Record donation
               </button>
             </div>
@@ -154,10 +263,10 @@ export function DonationsManager({ canWrite }: { canWrite: boolean }) {
             <div className="admin-drawer">
               <div className="admin-drawer-header">
                 <div>
-                  <h2 className="admin-drawer-title">Record a donation</h2>
+                  <h2 className="admin-drawer-title">{editingId ? "Edit donation" : "Record a donation"}</h2>
                   <p className="admin-drawer-desc">Fill in the donor details. Receipt number is optional.</p>
                 </div>
-                <button className="admin-btn-secondary" onClick={() => setShowForm(false)} type="button">
+                <button className="admin-btn-secondary" onClick={resetForm} type="button">
                   Cancel
                 </button>
               </div>
@@ -210,7 +319,7 @@ export function DonationsManager({ canWrite }: { canWrite: boolean }) {
                   </div>
                   <div>
                     <button className="admin-btn-primary" disabled={submitting} type="submit">
-                      {submitting ? "Saving…" : "Save donation"}
+                      {submitting ? "Saving…" : editingId ? "Update donation" : "Save donation"}
                     </button>
                   </div>
                 </form>
@@ -240,7 +349,7 @@ export function DonationsManager({ canWrite }: { canWrite: boolean }) {
                   <th>Mode</th>
                   <th>Date</th>
                   <th>Receipt No.</th>
-                  {canWrite && <th></th>}
+                  <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -256,19 +365,39 @@ export function DonationsManager({ canWrite }: { canWrite: boolean }) {
                     <td><span className="badge badge-neutral">{MODE_LABELS[d.mode] ?? d.mode}</span></td>
                     <td style={{ color: "var(--text-muted)", whiteSpace: "nowrap" }}>{formatDate(d.donated_at)}</td>
                     <td style={{ color: "var(--text-muted)" }}>{d.receipt_no ?? "—"}</td>
-                    {canWrite && (
-                      <td>
+                    <td>
+                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                         <button
-                          className="admin-btn-danger"
-                          disabled={deletingId === d.id}
-                          onClick={() => void handleDelete(d.id)}
+                          className="admin-btn-secondary"
+                          onClick={() => setViewingItem(d)}
                           style={{ height: 30, fontSize: 12 }}
                           type="button"
                         >
-                          {deletingId === d.id ? "…" : "Delete"}
+                          View
                         </button>
-                      </td>
-                    )}
+                        {canWrite && (
+                          <>
+                            <button
+                              className="admin-btn-secondary"
+                              onClick={() => openEdit(d)}
+                              style={{ height: 30, fontSize: 12 }}
+                              type="button"
+                            >
+                              Edit
+                            </button>
+                            <button
+                              className="admin-btn-danger"
+                              disabled={deletingId === d.id}
+                              onClick={() => void handleDelete(d.id)}
+                              style={{ height: 30, fontSize: 12 }}
+                              type="button"
+                            >
+                              {deletingId === d.id ? "…" : "Delete"}
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>
