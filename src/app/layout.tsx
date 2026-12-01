@@ -35,6 +35,8 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   // Colour of the phone's browser bar.
   themeColor: "#fdfaf6",
+  // Use the full screen on phones with a notch; spacing is handled with safe-area insets.
+  viewportFit: "cover",
 };
 
 // Light by default. "dark" forces dark; "auto" follows the phone's own setting.

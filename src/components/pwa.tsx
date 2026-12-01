@@ -40,9 +40,16 @@ function getState(): InstallState {
 /** Registers the service worker so Chrome offers "Install app". */
 export function PwaRegister() {
   useEffect(() => {
-    if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js").catch(() => undefined);
-    }
+    if (!("serviceWorker" in navigator)) return;
+    let registration: ServiceWorkerRegistration | undefined;
+    navigator.serviceWorker
+      .register("/sw.js", { updateViaCache: "none" })
+      .then((r) => { registration = r; })
+      .catch(() => undefined);
+    // An installed app can stay open for days: look for a new version whenever it comes back.
+    const check = () => { if (document.visibilityState === "visible") void registration?.update().catch(() => undefined); };
+    document.addEventListener("visibilitychange", check);
+    return () => document.removeEventListener("visibilitychange", check);
   }, []);
   return null;
 }

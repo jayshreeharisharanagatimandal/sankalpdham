@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import type { ReactNode } from "react";
 import { AdminFrame } from "@/components/admin/admin-shell";
+import packageJson from "../../../../package.json";
 import { getAdminSession } from "@/lib/auth/admin";
 
 export const instant = false;
@@ -13,7 +14,7 @@ export default async function AdminAppLayout({ children }: { children: ReactNode
   if (!session) redirect("/admin/login");
 
   return (
-    <AdminFrame email={session.email} permissions={session.permissions} roleName={session.roleName}>
+    <AdminFrame appVersion={packageJson.version} email={session.email} permissions={session.permissions} roleName={session.roleName}>
       {children}
     </AdminFrame>
   );

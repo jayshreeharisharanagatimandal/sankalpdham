@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { ExpenseFormSheet, isPdfPath, type Expense } from "@/components/admin/expense-form";
-import { EditIcon, OutIcon, FileIcon, PlusIcon, SearchIcon, TrashIcon } from "@/components/admin/icons";
+import { EditIcon, OutIcon, FileIcon, PlusIcon, TrashIcon } from "@/components/admin/icons";
 import {
   ConfirmDialog,
   DetailRow,
@@ -18,27 +18,20 @@ import {
   useFmt,
   useToast,
 } from "@/components/admin/simple-ui";
+import { FilterBar, useListFilters } from "@/components/admin/filter-bar";
 import { useI18n } from "@/lib/i18n/client";
+import { revalidateMatching, useCachedJson } from "@/lib/use-cached-json";
 
-type LoadResult = { expenses?: Expense[]; total?: number; error?: string };
+type LoadResult = { expenses?: Expense[]; total?: number; totalAmount?: number; error?: string };
 
-async function fetchExpenses(): Promise<{ ok: true; items: Expense[]; total: number } | { ok: false; error: string }> {
-  try {
-    const res = await fetch("/api/admin/expenses");
-    const json = (await res.json()) as LoadResult;
-    if (!res.ok) return { ok: false, error: json.error ?? "" };
-    return { ok: true, items: json.expenses ?? [], total: json.total ?? 0 };
-  } catch {
-    return { ok: false, error: "" };
-  }
-}
+const LIST_URL = "/api/admin/expenses";
 
 export function ExpensesManager({ canWrite, startAdding = false }: { canWrite: boolean; startAdding?: boolean }) {
-  const [expenses, setExpenses] = useState<Expense[]>([]);
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState("");
-  const [search, setSearch] = useState("");
+  const filters = useListFilters("all");
+  const listUrl = Object.keys(filters.params).length ? `${LIST_URL}?${new URLSearchParams(filters.params).toString()}` : LIST_URL;
+  const { data, loading, error: loadError } = useCachedJson<LoadResult>(listUrl);
+  const expenses = useMemo(() => data?.expenses ?? [], [data]);
+  const total = data?.total ?? 0;
 
   const [formOpen, setFormOpen] = useState(canWrite && startAdding);
   const [editing, setEditing] = useState<Expense | null>(null);
@@ -49,22 +42,9 @@ export function ExpensesManager({ canWrite, startAdding = false }: { canWrite: b
   const { t } = useI18n();
   const fmt = useFmt();
 
+  // After saving: refresh this list and anything else showing money (Home, Reports).
   const reload = useCallback(async () => {
-    const r = await fetchExpenses();
-    if (r.ok) { setExpenses(r.items); setTotal(r.total); setLoadError(""); }
-    else setLoadError(r.error || "!");
-    setLoading(false);
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-    void fetchExpenses().then((r) => {
-      if (!active) return;
-      if (r.ok) { setExpenses(r.items); setTotal(r.total); }
-      else setLoadError(r.error || "!");
-      setLoading(false);
-    });
-    return () => { active = false; };
+    revalidateMatching("/api/admin/analytics", LIST_URL);
   }, []);
 
   function openAdd() {
@@ -108,11 +88,7 @@ export function ExpensesManager({ canWrite, startAdding = false }: { canWrite: b
     }
   }
 
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return expenses;
-    return expenses.filter((x) => [x.description, String(x.amount)].some((v) => v.toLowerCase().includes(q)));
-  }, [expenses, search]);
+  const filtered = expenses;
 
   const descriptionSuggestions = useMemo(() => uniqueRecent(expenses.map((x) => x.description)), [expenses]);
   const groups = groupByDay(filtered, (x) => x.expense_at);
@@ -124,7 +100,7 @@ export function ExpensesManager({ canWrite, startAdding = false }: { canWrite: b
       <div className="s-summary s-summary-out">
         <span className="s-summary-icon"><OutIcon size={26} /></span>
         <span className="s-summary-body">
-        <span className="s-summary-label">{search ? t("expensesTotalMatching") : t("expensesTotal")}</span>
+        <span className="s-summary-label">{filters.active ? t("expensesTotalMatching") : t("allExpensesTotal")}</span>
         {loading ? (
           <>
             <Skeleton height={38} width={170} />
@@ -132,10 +108,9 @@ export function ExpensesManager({ canWrite, startAdding = false }: { canWrite: b
           </>
         ) : (
           <>
-            <span className="s-summary-value">{formatMoney(shownTotal)}</span>
+            <span className="s-summary-value">{formatMoney(data?.totalAmount ?? shownTotal)}</span>
             <span className="s-summary-sub">
-              {filtered.length === 1 ? t("entry") : t("entries", { n: filtered.length })}
-              {total > expenses.length ? ` ${t("latestOf", { shown: expenses.length, total })}` : ""}
+              {total === 1 ? t("entry") : t("entries", { n: total })}
             </span>
           </>
         )}
@@ -149,16 +124,7 @@ export function ExpensesManager({ canWrite, startAdding = false }: { canWrite: b
       )}
       </div>
 
-      <label className="s-search">
-        <SearchIcon size={20} />
-        <input
-          aria-label={t("searchExpenses")}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder={t("searchExpenses")}
-          type="search"
-          value={search}
-        />
-      </label>
+      <FilterBar filters={filters} placeholder={t("searchExpenses")} />
 
       {loadError && <p className="s-alert s-alert-error">{loadError === "!" ? t("couldNotLoad") : loadError}</p>}
 
@@ -166,8 +132,8 @@ export function ExpensesManager({ canWrite, startAdding = false }: { canWrite: b
         <ListSkeleton groups={2} rows={3} />
       ) : filtered.length === 0 ? (
         <EmptyState
-          text={search ? t("tryDifferent") : canWrite ? t("addFirstExpense") : undefined}
-          title={search ? t("nothingFound") : t("noExpenses")}
+          text={filters.active ? t("tryDifferent") : canWrite ? t("addFirstExpense") : undefined}
+          title={filters.active ? t("nothingFound") : t("noExpenses")}
         />
       ) : (
         groups.map((g) => (

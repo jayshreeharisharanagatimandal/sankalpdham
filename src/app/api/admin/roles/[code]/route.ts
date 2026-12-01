@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { hasAdminPermission } from "@/lib/auth/admin";
+import { hasAdminPermission, clearAdminSessionCache } from "@/lib/auth/admin";
 import { createAdminClient, recordAuditLog } from "@/lib/supabase/admin";
 
 const PROTECTED_SUPER_ADMIN_PERMISSIONS = [
@@ -114,6 +114,8 @@ export async function PATCH(
     details: { roleCode: code, permissions: requestedPermissions },
   });
 
+  clearAdminSessionCache();
+
   return NextResponse.json({ ok: true });
 }
 
@@ -172,6 +174,8 @@ export async function DELETE(
     action: "role.deleted",
     details: { roleCode: code },
   });
+
+  clearAdminSessionCache();
 
   return NextResponse.json({ ok: true });
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { ThemeIconButton, ThemeToggle } from "@/components/admin/theme-toggle";
@@ -48,11 +48,32 @@ export const NAV_ITEMS: NavDef[] = [
   { href: "/admin/roles", label: "nav.roles", perm: "roles.manage", icon: ShieldIcon, tab: false },
 ];
 
+/** Marks the tapped menu item straight away while its page loads. */
+function PendingMark({ children, className }: { children: ReactNode; className: string }) {
+  const { pending } = useLinkStatus();
+  return <span className={`${className}${pending ? " is-pending" : ""}`}>{children}</span>;
+}
+
 function activeHref(pathname: string): NavHref | null {
   const match = [...NAV_ITEMS]
     .sort((a, b) => b.href.length - a.href.length)
     .find((i) => pathname === i.href || pathname.startsWith(`${i.href}/`));
   return match?.href ?? null;
+}
+
+/** "Sankalp Dham · Version 1.0.0 · updated 1 Dec 2026" at the bottom of Settings. */
+function AppVersion({ version }: { version: string }) {
+  const { t, locale } = useI18n();
+  const built = process.env.NEXT_PUBLIC_BUILD_DATE ?? "";
+  const builtText = built
+    ? new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric" }).format(new Date(`${built}T12:00:00`))
+    : "";
+  return (
+    <p className="s-version">
+      {siteConfig.name} · {t("appVersion", { v: version })}
+      {builtText && <> · {t("updatedOn", { d: builtText })}</>}
+    </p>
+  );
 }
 
 /** Sign-out button that asks "Sign out?" first. */
@@ -98,11 +119,14 @@ function SignOutButton({ block = false, iconOnly = false }: { block?: boolean; i
  * screen while pages change (only the content area reloads).
  */
 export function AdminFrame({
+  appVersion,
   email,
   roleName,
   permissions,
   children,
 }: {
+  /** From package.json, read on the server so a version change shows on the next refresh. */
+  appVersion: string;
   email: string;
   roleName: string;
   permissions: string[];
@@ -136,8 +160,10 @@ export function AdminFrame({
               href={href}
               key={href}
             >
-              <span className="s-side-icon"><Icon size={20} /></span>
-              {t(label)}
+              <PendingMark className="s-side-inner">
+                <span className="s-side-icon"><Icon size={20} /></span>
+                {t(label)}
+              </PendingMark>
             </Link>
           ))}
         </nav>
@@ -202,8 +228,10 @@ export function AdminFrame({
             href={href}
             key={href}
           >
-            <span className="s-tab-icon"><Icon size={24} /></span>
-            <span className="s-tab-label">{t(label)}</span>
+            <PendingMark className="s-tab-inner">
+              <span className="s-tab-icon"><Icon size={24} /></span>
+              <span className="s-tab-label">{t(label)}</span>
+            </PendingMark>
           </Link>
         ))}
       </nav>
@@ -243,6 +271,7 @@ export function AdminFrame({
           )}
 
           <SignOutButton block />
+          <AppVersion version={appVersion} />
         </div>
       </Sheet>
     </div>

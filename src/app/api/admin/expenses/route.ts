@@ -2,26 +2,48 @@ import { NextResponse } from "next/server";
 import { hasAdminPermission } from "@/lib/auth/admin";
 import { createAdminClient, recordAuditLog } from "@/lib/supabase/admin";
 
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const MODES = ["offline", "online", "upi", "cheque", "bank_transfer"];
+
+/**
+ * List with optional filters: from, to (YYYY-MM-DD), mode, q (search).
+ * Returns one page of rows plus the count and total amount of everything that matches.
+ */
 export async function GET(request: Request) {
   const session = await hasAdminPermission("expenses.view");
   if (!session) return NextResponse.json({ error: "Forbidden." }, { status: 403 });
 
   const { searchParams } = new URL(request.url);
-  const page = Math.max(1, parseInt(searchParams.get("page") ?? "1", 10));
+  const page = Math.max(1, parseInt(searchParams.get("page") ?? "1", 10) || 1);
   const perPage = 50;
-  const from = (page - 1) * perPage;
+  const start = (page - 1) * perPage;
+  const from = searchParams.get("from") ?? "";
+  const to = searchParams.get("to") ?? "";
+  const mode = searchParams.get("mode") ?? "";
+  // Characters that would break the search filter are dropped.
+  const q = (searchParams.get("q") ?? "").replace(/[,()%*]/g, " ").trim().slice(0, 100);
 
   const admin = createAdminClient();
-  const { data, error, count } = await admin
+  let list = admin
     .from("expenses")
     .select("*", { count: "exact" })
     .order("expense_at", { ascending: false })
-    .order("created_at", { ascending: false })
-    .range(from, from + perPage - 1);
+    .order("created_at", { ascending: false });
+  let sums = admin.from("expenses").select("amount");
 
-  if (error) return NextResponse.json({ error: "Failed to load expenses." }, { status: 500 });
+  if (DATE_RE.test(from)) { list = list.gte("expense_at", from); sums = sums.gte("expense_at", from); }
+  if (DATE_RE.test(to)) { list = list.lte("expense_at", to); sums = sums.lte("expense_at", to); }
+  if (MODES.includes(mode)) { list = list.eq("mode", mode); sums = sums.eq("mode", mode); }
+  if (q) {
+    list = list.ilike("description", `%${q}%`);
+    sums = sums.ilike("description", `%${q}%`);
+  }
 
-  return NextResponse.json({ expenses: data, total: count ?? 0, page, perPage });
+  const [listRes, sumRes] = await Promise.all([list.range(start, start + perPage - 1), sums]);
+  if (listRes.error || sumRes.error) return NextResponse.json({ error: "Failed to load expenses." }, { status: 500 });
+
+  const totalAmount = (sumRes.data ?? []).reduce((s, r) => s + (Number(r.amount) || 0), 0);
+  return NextResponse.json({ expenses: listRes.data, total: listRes.count ?? 0, totalAmount, page, perPage });
 }
 
 export async function POST(request: Request) {

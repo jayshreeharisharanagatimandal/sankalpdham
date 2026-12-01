@@ -1,17 +1,22 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import {
   AmountInput,
   ChoiceChips,
   DatePicker,
   Field,
   QuickAmounts,
+  checkAmount,
+  checkDate,
+  checkText,
+  focusFirstError,
   Sheet,
   formatMoney,
   localISO,
   useFmt,
 } from "@/components/admin/simple-ui";
+import { AlertIcon } from "@/components/admin/icons";
 import { useI18n } from "@/lib/i18n/client";
 
 export type Donation = {
@@ -72,6 +77,8 @@ export function DonationFormSheet({
   );
 }
 
+type DonationErrors = Partial<Record<"amount" | "donor" | "date" | "receipt" | "notes", string>>;
+
 function DonationFields({
   editing,
   formId,
@@ -92,54 +99,90 @@ function DonationFields({
   const [notes, setNotes] = useState(editing?.notes ?? "");
   const [donatedAt, setDonatedAt] = useState(editing ? editing.donated_at.slice(0, 10) : localISO());
   const [showMore, setShowMore] = useState(Boolean(editing?.receipt_no || editing?.notes));
-  const [error, setError] = useState("");
+  const [errors, setErrors] = useState<DonationErrors>({});
+  const [formError, setFormError] = useState("");
+  const formRef = useRef<HTMLFormElement | null>(null);
   const { t } = useI18n();
   const fmt = useFmt();
 
+  /** Change a value and clear that field's error as soon as the person fixes it. */
+  const edit = <V,>(field: keyof DonationErrors, set: (v: V) => void) => (v: V) => {
+    set(v);
+    if (errors[field]) setErrors((prev) => ({ ...prev, [field]: undefined }));
+    if (formError) setFormError("");
+  };
+
+  function validate(): DonationErrors {
+    const next: DonationErrors = {
+      amount: checkAmount(amount, t),
+      donor: checkText(donorName, t, { required: true, max: 120, requiredKey: "enterDonor" }),
+      date: checkDate(donatedAt, t),
+      receipt: checkText(receiptNo, t, { max: 50 }),
+      notes: checkText(notes, t, { max: 500 }),
+    };
+    for (const k of Object.keys(next) as (keyof DonationErrors)[]) if (!next[k]) delete next[k];
+    return next;
+  }
+
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const value = parseFloat(amount);
-    if (!value || value <= 0) { setError(t("enterAmount")); return; }
-    if (!donorName.trim()) { setError(t("enterDonor")); return; }
+    const found = validate();
+    setErrors(found);
+    if (Object.keys(found).length) {
+      if (found.receipt || found.notes) setShowMore(true);
+      requestAnimationFrame(() => focusFirstError(formRef.current));
+      return;
+    }
 
-    setError("");
+    const value = Number(amount);
+    setFormError("");
     setSubmitting(true);
     try {
       const res = await fetch(editing ? `/api/admin/donations/${editing.id}` : "/api/admin/donations", {
         method: editing ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          donor_name: donorName,
+          donor_name: donorName.trim(),
           amount: value,
           mode,
-          receipt_no: receiptNo || null,
-          notes: notes || null,
+          receipt_no: receiptNo.trim() || null,
+          notes: notes.trim() || null,
           donated_at: donatedAt,
         }),
       });
-      const json = (await res.json()) as { error?: string };
-      if (!res.ok) { setError(json.error ?? t("couldNotSave")); return; }
+      const json = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        setFormError(res.status >= 500 || !json.error ? t("couldNotSave") : json.error);
+        formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+        return;
+      }
       onSaved(editing ? t("donationUpdated") : t("savedDonation", { amount: formatMoney(value), name: donorName.trim() }));
     } catch {
-      setError(t("noInternet"));
+      setFormError(t("noInternet"));
     } finally {
       setSubmitting(false);
     }
   }
 
   return (
-    <form className="s-stack" id={formId} noValidate onSubmit={handleSubmit}>
-      <Field label={t("howMuch")}>
-        <AmountInput autoFocus={!editing} onChange={setAmount} value={amount} />
-        <QuickAmounts amounts={[101, 251, 501, 1100, 2100, 5100]} onPick={setAmount} />
+    <form className="s-stack" id={formId} noValidate onSubmit={handleSubmit} ref={formRef}>
+      {formError && (
+        <p className="s-form-error" role="alert"><AlertIcon size={20} /> {formError}</p>
+      )}
+      <Field error={errors.amount} label={t("howMuch")}>
+        <AmountInput autoFocus={!editing} invalid={Boolean(errors.amount)} onChange={edit("amount", setAmount)} value={amount} />
+        <QuickAmounts amounts={[101, 251, 501, 1100, 2100, 5100]} onPick={edit("amount", setAmount)} />
       </Field>
-      <Field label={t("whoGave")}>
+      <Field error={errors.donor} label={t("whoGave")}>
         <input
+          aria-invalid={Boolean(errors.donor) || undefined}
           autoCapitalize="words"
           autoComplete="off"
           className="s-input"
+          enterKeyHint="next"
           list="donor-names"
-          onChange={(e) => setDonorName(e.target.value)}
+          maxLength={140}
+          onChange={(e) => edit("donor", setDonorName)(e.target.value)}
           placeholder={t("donorPlaceholder")}
           value={donorName}
         />
@@ -150,17 +193,31 @@ function DonationFields({
       <Field label={t("howPaid")}>
         <ChoiceChips name={t("howPaid")} onChange={setMode} options={fmt.modeOptions} value={mode} />
       </Field>
-      <Field label={t("when")}>
-        <DatePicker onChange={setDonatedAt} value={donatedAt} />
+      <Field error={errors.date} label={t("when")}>
+        <DatePicker onChange={edit("date", setDonatedAt)} value={donatedAt} />
       </Field>
 
       {showMore ? (
         <>
-          <Field hint={t("optional")} label={t("receiptNumber")}>
-            <input className="s-input" onChange={(e) => setReceiptNo(e.target.value)} placeholder={t("receiptPlaceholder")} value={receiptNo} />
+          <Field error={errors.receipt} hint={t("optional")} label={t("receiptNumber")}>
+            <input
+              aria-invalid={Boolean(errors.receipt) || undefined}
+              className="s-input"
+              maxLength={60}
+              onChange={(e) => edit("receipt", setReceiptNo)(e.target.value)}
+              placeholder={t("receiptPlaceholder")}
+              value={receiptNo}
+            />
           </Field>
-          <Field hint={t("optional")} label={t("note")}>
-            <input className="s-input" onChange={(e) => setNotes(e.target.value)} placeholder={t("notePlaceholder")} value={notes} />
+          <Field error={errors.notes} hint={t("optional")} label={t("note")}>
+            <input
+              aria-invalid={Boolean(errors.notes) || undefined}
+              className="s-input"
+              maxLength={520}
+              onChange={(e) => edit("notes", setNotes)(e.target.value)}
+              placeholder={t("notePlaceholder")}
+              value={notes}
+            />
           </Field>
         </>
       ) : (
@@ -168,8 +225,6 @@ function DonationFields({
           {t("addReceiptNote")}
         </button>
       )}
-
-      {error && <p className="s-alert s-alert-error">{error}</p>}
     </form>
   );
 }

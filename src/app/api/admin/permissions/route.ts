@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { hasAdminPermission } from "@/lib/auth/admin";
+import { hasAdminPermission, clearAdminSessionCache } from "@/lib/auth/admin";
 import { createAdminClient, recordAuditLog } from "@/lib/supabase/admin";
 
 const PERMISSION_CODE_RE = /^[a-z][a-z0-9_]{1,30}\.[a-z][a-z0-9_]{1,30}$/;
@@ -76,6 +76,8 @@ export async function POST(request: Request) {
     action: "permission.created",
     details: { code: cleanCode, description: cleanDesc },
   });
+
+  clearAdminSessionCache();
 
   return NextResponse.json({ ok: true, code: cleanCode }, { status: 201 });
 }

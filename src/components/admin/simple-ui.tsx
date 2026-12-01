@@ -227,16 +227,68 @@ export function useToast() {
 
 /* ─── Form pieces ────────────────────────────────────────────── */
 
-export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+/** A labelled form field. Pass `error` to show the problem right under it. */
+export function Field({
+  label,
+  hint,
+  error,
+  children,
+}: {
+  label: string;
+  hint?: string;
+  error?: string;
+  children: ReactNode;
+}) {
   return (
-    <div className="s-field">
+    <div className={`s-field${error ? " has-error shake" : ""}`}>
       <span className="s-label">
         {label}
         {hint && <span className="s-label-hint"> {hint}</span>}
       </span>
       {children}
+      {error && (
+        <p className="s-field-error" role="alert">
+          <AlertIcon size={18} /> {error}
+        </p>
+      )}
     </div>
   );
+}
+
+/* ─── Validation helpers (return an error message, or "" when fine) ─── */
+
+type Translate = (key: MessageKey, params?: Record<string, string | number>) => string;
+
+export function checkAmount(raw: string, t: Translate) {
+  const v = raw.trim();
+  if (!v) return t("enterAmount");
+  if (!/^\d+(\.\d+)?$/.test(v)) return t("amountNotNumber");
+  if (!/^\d+(\.\d{1,2})?$/.test(v)) return t("amountDecimals");
+  const n = Number(v);
+  if (!(n > 0)) return t("enterAmount");
+  if (n > 99_99_99_999) return t("amountTooBig");
+  return "";
+}
+
+export function checkText(raw: string, t: Translate, { required, max, requiredKey }: { required?: boolean; max: number; requiredKey?: MessageKey }) {
+  const v = raw.trim();
+  if (required && !v) return t(requiredKey ?? "couldNotSave");
+  if (v.length > max) return t("textTooLong", { n: max });
+  return "";
+}
+
+export function checkDate(raw: string, t: Translate) {
+  if (!raw) return t("dateMissing");
+  if (raw > localISO()) return t("dateFuture");
+  return "";
+}
+
+/** Move the cursor to the first field with a problem and bring it into view. */
+export function focusFirstError(root: HTMLElement | null) {
+  const el = root?.querySelector<HTMLElement>(".has-error input, .has-error button, .has-error textarea");
+  if (!el) return;
+  el.scrollIntoView({ behavior: "smooth", block: "center" });
+  el.focus({ preventScroll: true });
 }
 
 export function ChoiceChips({
@@ -310,26 +362,34 @@ export function AmountInput({
   value,
   onChange,
   autoFocus,
+  invalid,
 }: {
   value: string;
   onChange: (v: string) => void;
   autoFocus?: boolean;
+  invalid?: boolean;
 }) {
   const { t } = useI18n();
   return (
     <div className="s-amount">
       <span className="s-amount-symbol">₹</span>
       <input
+        aria-invalid={invalid || undefined}
         aria-label={t("amountLabel")}
         autoFocus={autoFocus}
         className="s-amount-input"
+        autoComplete="off"
+        enterKeyHint="next"
         inputMode="decimal"
-        min="0.01"
-        onChange={(e) => onChange(e.target.value.replace(/[^0-9.]/g, ""))}
+        maxLength={14}
+        // Keep digits and one dot; commas/spaces typed by habit are dropped.
+        onChange={(e) => {
+          const cleaned = e.target.value.replace(/[^0-9.]/g, "");
+          const [whole, ...rest] = cleaned.split(".");
+          onChange(rest.length ? `${whole}.${rest.join("")}` : whole);
+        }}
         placeholder="0"
-        required
-        step="0.01"
-        type="number"
+        type="text"
         value={value}
       />
     </div>

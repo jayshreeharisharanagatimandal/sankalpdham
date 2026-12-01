@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getAdminSession, hasAdminPermission } from "@/lib/auth/admin";
+import { getAdminSession, hasAdminPermission, clearAdminSessionCache } from "@/lib/auth/admin";
 import { createAdminClient, recordAuditLog } from "@/lib/supabase/admin";
 
 const ROLE_CODE_RE = /^[a-z][a-z0-9_]{1,40}$/;
@@ -148,6 +148,8 @@ export async function POST(request: Request) {
     action: "role.created",
     details: { code: cleanCode, name: cleanName },
   });
+
+  clearAdminSessionCache();
 
   return NextResponse.json({ ok: true, code: cleanCode }, { status: 201 });
 }

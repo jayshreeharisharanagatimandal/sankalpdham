@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   ChoiceChips,
   EmptyState,
@@ -8,13 +8,13 @@ import {
   formatMoney,
   groupByDay,
   ListSkeleton,
-  localISO,
   Skeleton,
   useFmt,
 } from "@/components/admin/simple-ui";
+import { FilterBar, useListFilters, type Period } from "@/components/admin/filter-bar";
 import { useI18n } from "@/lib/i18n/client";
+import { useCachedJson } from "@/lib/use-cached-json";
 import type { MessageKey } from "@/lib/i18n/messages";
-import { ChevronDownIcon, SearchIcon } from "@/components/admin/icons";
 
 type DonationRow = {
   id: string;
@@ -53,19 +53,9 @@ type AnalyticsResponse = {
   error?: string;
 };
 
-type Period = "this-month" | "last-month" | "this-year" | "all" | "custom";
 
 const PER_PAGE = 20;
 
-function periodBounds(period: Period): { from: string; to: string } {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = now.getMonth();
-  if (period === "this-month") return { from: localISO(new Date(y, m, 1)), to: localISO(new Date(y, m + 1, 0)) };
-  if (period === "last-month") return { from: localISO(new Date(y, m - 1, 1)), to: localISO(new Date(y, m, 0)) };
-  if (period === "this-year") return { from: `${y}-01-01`, to: `${y}-12-31` };
-  return { from: "", to: "" };
-}
 
 function periodText(
   period: Period,
@@ -95,88 +85,56 @@ async function fetchAnalytics(params: Record<string, string>) {
 }
 
 export function AnalyticsBoard() {
-  const [period, setPeriod] = useState<Period>("this-month");
-  const [customFrom, setCustomFrom] = useState(localISO(new Date(new Date().getFullYear(), new Date().getMonth(), 1)));
-  const [customTo, setCustomTo] = useState(localISO());
+  const filters = useListFilters("this-month");
+  const { period, from, to } = filters;
   const [tab, setTab] = useState<"in" | "out" | "book">("in");
-  const [showFilters, setShowFilters] = useState(false);
-  const [modeFilter, setModeFilter] = useState("all");
-  const [searchInput, setSearchInput] = useState("");
-  const [search, setSearch] = useState("");
 
-  const [data, setData] = useState<AnalyticsResponse | null>(null);
-  const [income, setIncome] = useState<DonationRow[]>([]);
-  const [expenses, setExpenses] = useState<ExpenseRow[]>([]);
-  const [incomePage, setIncomePage] = useState(1);
-  const [expensePage, setExpensePage] = useState(1);
-  const [loading, setLoading] = useState(true);
+  const [more, setMore] = useState<{ url: string; income: DonationRow[]; expenses: ExpenseRow[]; incomePage: number; expensePage: number }>(
+    { url: "", income: [], expenses: [], incomePage: 1, expensePage: 1 },
+  );
   const [loadingMore, setLoadingMore] = useState(false);
-  const [error, setError] = useState("");
+  const [moreError, setMoreError] = useState("");
   const { t, locale } = useI18n();
   const fmt = useFmt();
 
-  const { from, to } = period === "custom" ? { from: customFrom, to: customTo } : periodBounds(period);
 
   const baseParams = (): Record<string, string> => {
     const p: Record<string, string> = { perPage: String(PER_PAGE) };
     if (from) p.from = from;
     if (to) p.to = to;
-    if (modeFilter !== "all") p.mode = modeFilter;
-    if (search) p.q = search;
+    Object.assign(p, filters.params);
     return p;
   };
 
-  // Wait until the person stops typing before searching.
-  useEffect(() => {
-    const t = setTimeout(() => {
-      if (searchInput.trim() !== search) {
-        setLoading(true);
-        setSearch(searchInput.trim());
-      }
-    }, 400);
-    return () => clearTimeout(t);
-  }, [searchInput, search]);
-
-  useEffect(() => {
-    let active = true;
-    const p: Record<string, string> = { perPage: String(PER_PAGE), incomePage: "1", expensePage: "1" };
-    if (from) p.from = from;
-    if (to) p.to = to;
-    if (modeFilter !== "all") p.mode = modeFilter;
-    if (search) p.q = search;
-    fetchAnalytics(p)
-      .then((json) => {
-        if (!active) return;
-        setData(json);
-        setIncome(json.income.items);
-        setExpenses(json.expenses.items);
-        setIncomePage(1);
-        setExpensePage(1);
-        setError("");
-      })
-      .catch((err: unknown) => {
-        if (active) setError((err instanceof Error && err.message) || "!");
-      })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, [from, to, modeFilter, search]);
+  // First page of results. Same address as Home's "this month", so they share one cached answer.
+  const firstPageUrl = (() => {
+    const p: Record<string, string> = { perPage: String(PER_PAGE), incomePage: "1", expensePage: "1", ...filters.params };
+    return `/api/admin/analytics?${new URLSearchParams(p).toString()}`;
+  })();
+  const first = useCachedJson<AnalyticsResponse>(firstPageUrl);
+  const data = first.data;
+  const loading = first.loading;
+  const extra = more.url === firstPageUrl ? more : { url: firstPageUrl, income: [], expenses: [], incomePage: 1, expensePage: 1 };
+  const income = useMemo(() => [...(data?.income.items ?? []), ...extra.income], [data, extra.income]);
+  const expenses = useMemo(() => [...(data?.expenses.items ?? []), ...extra.expenses], [data, extra.expenses]);
+  const error = first.error || (more.url === firstPageUrl ? moreError : "");
 
   async function showMore(which: "in" | "out") {
     setLoadingMore(true);
+    setMoreError("");
     try {
       if (which === "in") {
-        const next = incomePage + 1;
+        const next = extra.incomePage + 1;
         const json = await fetchAnalytics({ ...baseParams(), incomePage: String(next), expensePage: "1" });
-        setIncome((prev) => [...prev, ...json.income.items]);
-        setIncomePage(next);
+        setMore({ ...extra, income: [...extra.income, ...json.income.items], incomePage: next });
       } else {
-        const next = expensePage + 1;
+        const next = extra.expensePage + 1;
         const json = await fetchAnalytics({ ...baseParams(), incomePage: "1", expensePage: String(next) });
-        setExpenses((prev) => [...prev, ...json.expenses.items]);
-        setExpensePage(next);
+        setMore({ ...extra, expenses: [...extra.expenses, ...json.expenses.items], expensePage: next });
       }
     } catch {
-      setError(t("couldNotLoadMore"));
+      setMore({ ...extra });
+      setMoreError(t("couldNotLoadMore"));
     } finally {
       setLoadingMore(false);
     }
@@ -188,80 +146,7 @@ export function AnalyticsBoard() {
 
   return (
     <div className="s-stack">
-      {/* Period + more filters, one compact card */}
-      <div className="s-card s-stack-sm s-filter-card">
-        <ChoiceChips
-          name={t("chooseDates")}
-          onChange={(v) => {
-            if (v !== period) setLoading(true);
-            setPeriod(v as Period);
-          }}
-          options={[
-            { value: "this-month", label: t("thisMonth") },
-            { value: "last-month", label: t("lastMonth") },
-            { value: "this-year", label: t("thisYear") },
-            { value: "all", label: t("allTime") },
-            { value: "custom", label: t("chooseDates") },
-          ]}
-          value={period}
-        />
-        {period === "custom" && (
-          <div className="s-two-col">
-            <label className="s-field">
-              <span className="s-label">{t("from")}</span>
-              <input className="s-input" max={customTo || undefined} onChange={(e) => { setLoading(true); setCustomFrom(e.target.value); }} type="date" value={customFrom} />
-            </label>
-            <label className="s-field">
-              <span className="s-label">{t("to")}</span>
-              <input className="s-input" min={customFrom || undefined} onChange={(e) => { setLoading(true); setCustomTo(e.target.value); }} type="date" value={customTo} />
-            </label>
-          </div>
-        )}
-        <div className="s-card-divider" />
-        <button
-          aria-expanded={showFilters}
-          className="s-filter-toggle"
-          onClick={() => setShowFilters((v) => !v)}
-          type="button"
-        >
-          <SearchIcon size={20} />
-          <span className="s-grow">
-            {t("moreFilters")}
-            {(modeFilter !== "all" || search) && <span className="s-filter-on"> · {t("filtersOn")}</span>}
-          </span>
-          <span aria-hidden="true" className={`s-chevron${showFilters ? " open" : ""}`}><ChevronDownIcon size={20} /></span>
-        </button>
-        {showFilters && (
-          <div className="s-stack-sm">
-            <span className="s-label">{t("paidBy")}</span>
-            <ChoiceChips
-              name={t("paidBy")}
-              onChange={(v) => { if (v !== modeFilter) setLoading(true); setModeFilter(v); }}
-              options={[{ value: "all", label: t("allModes") }, ...fmt.modeOptions]}
-              value={modeFilter}
-            />
-            <label className="s-search">
-              <SearchIcon size={20} />
-              <input
-                aria-label={t("searchReports")}
-                onChange={(e) => setSearchInput(e.target.value)}
-                placeholder={t("searchReports")}
-                type="search"
-                value={searchInput}
-              />
-            </label>
-            {(modeFilter !== "all" || search) && (
-              <button
-                className="s-link-btn"
-                onClick={() => { setLoading(true); setModeFilter("all"); setSearchInput(""); setSearch(""); }}
-                type="button"
-              >
-                {t("clearFilters")}
-              </button>
-            )}
-          </div>
-        )}
-      </div>
+      <FilterBar filters={filters} placeholder={t("searchReports")} />
 
       {error && <p className="s-alert s-alert-error">{error === "!" ? t("noInternet") : error}</p>}
 

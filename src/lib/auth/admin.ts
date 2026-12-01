@@ -1,5 +1,8 @@
+import { createHash } from "node:crypto";
+import { cookies } from "next/headers";
 import { cache } from "react";
 import { DEMO_SESSION, isDemoMode } from "@/lib/demo";
+import { SUPABASE_COOKIE_NAME } from "@/lib/supabase/config";
 import { createClient } from "@/lib/supabase/server";
 
 export type AdminSession = {
@@ -21,8 +24,42 @@ export async function getAdminSession(client?: ServerSupabase): Promise<AdminSes
   return client ? loadAdminSession(client) : getRequestAdminSession();
 }
 
-/** Same answer for every call during one page load, so it is only fetched once. */
-const getRequestAdminSession = cache(async () => loadAdminSession(await createClient()));
+/*
+ * Speed: checking a session costs several Supabase round trips. Remember the
+ * answer for a short time per login cookie, so moving between pages is quick.
+ * A new login/logout changes the cookie, so it never reuses a wrong answer.
+ * Role or access changes call clearAdminSessionCache() to apply at once.
+ */
+const SESSION_TTL_MS = 30_000;
+const sessionMemo = new Map<string, { at: number; session: AdminSession | null }>();
+
+export function clearAdminSessionCache() {
+  sessionMemo.clear();
+}
+
+async function sessionCacheKey() {
+  const store = await cookies();
+  const token = store
+    .getAll()
+    .filter((c) => c.name.startsWith(SUPABASE_COOKIE_NAME))
+    .map((c) => c.value)
+    .join("|");
+  return token ? createHash("sha256").update(token).digest("base64url") : null;
+}
+
+/** Same answer for every call during one page load, and briefly across page loads. */
+const getRequestAdminSession = cache(async (): Promise<AdminSession | null> => {
+  const key = await sessionCacheKey();
+  if (!key) return null; // not signed in: no need to ask Supabase
+
+  const hit = sessionMemo.get(key);
+  if (hit && Date.now() - hit.at < SESSION_TTL_MS) return hit.session;
+
+  const session = await loadAdminSession(await createClient());
+  if (sessionMemo.size > 500) sessionMemo.clear();
+  sessionMemo.set(key, { at: Date.now(), session });
+  return session;
+});
 
 async function loadAdminSession(supabase: ServerSupabase): Promise<AdminSession | null> {
   const {

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { hasAdminPermission } from "@/lib/auth/admin";
+import { hasAdminPermission, clearAdminSessionCache } from "@/lib/auth/admin";
 import { createAdminClient, recordAuditLog } from "@/lib/supabase/admin";
 
 function isUserActive(bannedUntil?: string | null) {
@@ -141,6 +141,8 @@ export async function POST(request: Request) {
     targetUserId: created.user.id,
     details: { email: cleanEmail, roleCode: cleanRole },
   });
+
+  clearAdminSessionCache();
 
   return NextResponse.json({ ok: true, id: created.user.id }, { status: 201 });
 }

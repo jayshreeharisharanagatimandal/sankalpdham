@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { DonationFormSheet, type Donation } from "@/components/admin/donation-form";
-import { EditIcon, InIcon, PlusIcon, SearchIcon, TrashIcon } from "@/components/admin/icons";
+import { EditIcon, InIcon, PlusIcon, TrashIcon } from "@/components/admin/icons";
 import {
   ConfirmDialog,
   DetailRow,
@@ -18,27 +18,20 @@ import {
   useFmt,
   useToast,
 } from "@/components/admin/simple-ui";
+import { FilterBar, useListFilters } from "@/components/admin/filter-bar";
 import { useI18n } from "@/lib/i18n/client";
+import { revalidateMatching, useCachedJson } from "@/lib/use-cached-json";
 
-type LoadResult = { donations?: Donation[]; total?: number; error?: string };
+type LoadResult = { donations?: Donation[]; total?: number; totalAmount?: number; error?: string };
 
-async function fetchDonations(): Promise<{ ok: true; items: Donation[]; total: number } | { ok: false; error: string }> {
-  try {
-    const res = await fetch("/api/admin/donations");
-    const json = (await res.json()) as LoadResult;
-    if (!res.ok) return { ok: false, error: json.error ?? "" };
-    return { ok: true, items: json.donations ?? [], total: json.total ?? 0 };
-  } catch {
-    return { ok: false, error: "" };
-  }
-}
+const LIST_URL = "/api/admin/donations";
 
 export function DonationsManager({ canWrite, startAdding = false }: { canWrite: boolean; startAdding?: boolean }) {
-  const [donations, setDonations] = useState<Donation[]>([]);
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState("");
-  const [search, setSearch] = useState("");
+  const filters = useListFilters("all");
+  const listUrl = Object.keys(filters.params).length ? `${LIST_URL}?${new URLSearchParams(filters.params).toString()}` : LIST_URL;
+  const { data, loading, error: loadError } = useCachedJson<LoadResult>(listUrl);
+  const donations = useMemo(() => data?.donations ?? [], [data]);
+  const total = data?.total ?? 0;
 
   const [formOpen, setFormOpen] = useState(canWrite && startAdding);
   const [editing, setEditing] = useState<Donation | null>(null);
@@ -49,22 +42,9 @@ export function DonationsManager({ canWrite, startAdding = false }: { canWrite: 
   const { t } = useI18n();
   const fmt = useFmt();
 
+  // After saving: refresh this list and anything else showing money (Home, Reports).
   const reload = useCallback(async () => {
-    const r = await fetchDonations();
-    if (r.ok) { setDonations(r.items); setTotal(r.total); setLoadError(""); }
-    else setLoadError(r.error || "!");
-    setLoading(false);
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-    void fetchDonations().then((r) => {
-      if (!active) return;
-      if (r.ok) { setDonations(r.items); setTotal(r.total); }
-      else setLoadError(r.error || "!");
-      setLoading(false);
-    });
-    return () => { active = false; };
+    revalidateMatching("/api/admin/analytics", LIST_URL);
   }, []);
 
   function openAdd() {
@@ -108,13 +88,7 @@ export function DonationsManager({ canWrite, startAdding = false }: { canWrite: 
     }
   }
 
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return donations;
-    return donations.filter((d) =>
-      [d.donor_name, d.receipt_no, d.notes, String(d.amount)].some((v) => v?.toLowerCase().includes(q)),
-    );
-  }, [donations, search]);
+  const filtered = donations;
 
   const donorSuggestions = useMemo(() => uniqueRecent(donations.map((d) => d.donor_name)), [donations]);
   const groups = groupByDay(filtered, (d) => d.donated_at);
@@ -126,7 +100,7 @@ export function DonationsManager({ canWrite, startAdding = false }: { canWrite: 
       <div className="s-summary s-summary-in">
         <span className="s-summary-icon"><InIcon size={26} /></span>
         <span className="s-summary-body">
-        <span className="s-summary-label">{search ? t("donationsTotalMatching") : t("donationsTotal")}</span>
+        <span className="s-summary-label">{filters.active ? t("donationsTotalMatching") : t("allDonationsTotal")}</span>
         {loading ? (
           <>
             <Skeleton height={38} width={170} />
@@ -134,10 +108,9 @@ export function DonationsManager({ canWrite, startAdding = false }: { canWrite: 
           </>
         ) : (
           <>
-            <span className="s-summary-value">{formatMoney(shownTotal)}</span>
+            <span className="s-summary-value">{formatMoney(data?.totalAmount ?? shownTotal)}</span>
             <span className="s-summary-sub">
-              {filtered.length === 1 ? t("entry") : t("entries", { n: filtered.length })}
-              {total > donations.length ? ` ${t("latestOf", { shown: donations.length, total })}` : ""}
+              {total === 1 ? t("entry") : t("entries", { n: total })}
             </span>
           </>
         )}
@@ -151,16 +124,7 @@ export function DonationsManager({ canWrite, startAdding = false }: { canWrite: 
       )}
       </div>
 
-      <label className="s-search">
-        <SearchIcon size={20} />
-        <input
-          aria-label={t("searchDonations")}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder={t("searchDonations")}
-          type="search"
-          value={search}
-        />
-      </label>
+      <FilterBar filters={filters} placeholder={t("searchDonations")} />
 
       {loadError && <p className="s-alert s-alert-error">{loadError === "!" ? t("couldNotLoad") : loadError}</p>}
 
@@ -168,8 +132,8 @@ export function DonationsManager({ canWrite, startAdding = false }: { canWrite: 
         <ListSkeleton groups={2} rows={3} />
       ) : filtered.length === 0 ? (
         <EmptyState
-          text={search ? t("tryDifferent") : canWrite ? t("addFirstDonation") : undefined}
-          title={search ? t("nothingFound") : t("noDonations")}
+          text={filters.active ? t("tryDifferent") : canWrite ? t("addFirstDonation") : undefined}
+          title={filters.active ? t("nothingFound") : t("noDonations")}
         />
       ) : (
         groups.map((g) => (

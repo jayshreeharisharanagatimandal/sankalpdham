@@ -2,13 +2,17 @@
 
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { compressImageToMaxBytes } from "@/lib/image-compress";
-import { CameraIcon, FileIcon } from "@/components/admin/icons";
+import { AlertIcon, CameraIcon, FileIcon } from "@/components/admin/icons";
 import {
   AmountInput,
   ChoiceChips,
   DatePicker,
   Field,
   Sheet,
+  checkAmount,
+  checkDate,
+  checkText,
+  focusFirstError,
   formatMoney,
   localISO,
   useFmt,
@@ -98,8 +102,10 @@ function ExpenseFields({
   const [proofIsPdf, setProofIsPdf] = useState(isPdfPath(editing?.proof_path ?? null));
   const [compressing, setCompressing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState("");
+  const [errors, setErrors] = useState<Partial<Record<"amount" | "description" | "date" | "photo", string>>>({});
+  const [formError, setFormError] = useState("");
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const formRef = useRef<HTMLFormElement | null>(null);
   const { t } = useI18n();
   const fmt = useFmt();
 
@@ -107,6 +113,13 @@ function ExpenseFields({
   useEffect(() => () => {
     if (proofPreviewUrl?.startsWith("blob:")) URL.revokeObjectURL(proofPreviewUrl);
   }, [proofPreviewUrl]);
+
+  /** Change a value and clear that field's error as soon as the person fixes it. */
+  const edit = <V,>(field: "amount" | "description" | "date", set: (v: V) => void) => (v: V) => {
+    set(v);
+    if (errors[field]) setErrors((prev) => ({ ...prev, [field]: undefined }));
+    if (formError) setFormError("");
+  };
 
   function clearProof() {
     setProofFile(null);
@@ -120,7 +133,7 @@ function ExpenseFields({
   async function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
-    setError("");
+    setErrors((prev) => ({ ...prev, photo: undefined }));
     setCompressing(true);
     setBusy("photo");
     try {
@@ -132,7 +145,8 @@ function ExpenseFields({
       setExistingProofUrl(null);
       setProofIsPdf(isPdf);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("photoFailed"));
+      setErrors((prev) => ({ ...prev, photo: t("photoFailed") }));
+      console.error(err);
     } finally {
       setCompressing(false);
       setBusy("idle");
@@ -141,11 +155,20 @@ function ExpenseFields({
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const value = parseFloat(amount);
-    if (!value || value <= 0) { setError(t("enterAmount")); return; }
-    if (!description.trim()) { setError(t("enterSpentOn")); return; }
+    const found = {
+      amount: checkAmount(amount, t),
+      description: checkText(description, t, { required: true, max: 200, requiredKey: "enterSpentOn" }),
+      date: checkDate(expenseAt, t),
+    };
+    const problems = Object.fromEntries(Object.entries(found).filter(([, v]) => v));
+    setErrors(problems);
+    if (Object.keys(problems).length) {
+      requestAnimationFrame(() => focusFirstError(formRef.current));
+      return;
+    }
 
-    setError("");
+    const value = Number(amount);
+    setFormError("");
     setSubmitting(true);
     setBusy("saving");
     try {
@@ -158,7 +181,8 @@ function ExpenseFields({
         const uploadRes = await fetch("/api/admin/expenses/upload", { method: "POST", body: formData });
         const uploadJson = (await uploadRes.json()) as { path?: string; url?: string; error?: string };
         if (!uploadRes.ok || !uploadJson.path || !uploadJson.url) {
-          setError(uploadJson.error ?? t("uploadFailed"));
+          setErrors((prev) => ({ ...prev, photo: t("uploadFailed") }));
+          requestAnimationFrame(() => focusFirstError(formRef.current));
           return;
         }
         uploadedPath = uploadJson.path;
@@ -169,7 +193,7 @@ function ExpenseFields({
         method: editing ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          description,
+          description: description.trim(),
           amount: value,
           mode,
           expense_at: expenseAt,
@@ -177,11 +201,15 @@ function ExpenseFields({
           proof_url: uploadedUrl,
         }),
       });
-      const json = (await res.json()) as { error?: string };
-      if (!res.ok) { setError(json.error ?? t("couldNotSave")); return; }
+      const json = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        setFormError(res.status >= 500 || !json.error ? t("couldNotSave") : json.error);
+        formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+        return;
+      }
       onSaved(editing ? t("expenseUpdated") : t("savedExpense", { amount: formatMoney(value) }));
     } catch {
-      setError(t("noInternet"));
+      setFormError(t("noInternet"));
     } finally {
       setSubmitting(false);
       setBusy("idle");
@@ -189,16 +217,22 @@ function ExpenseFields({
   }
 
   return (
-    <form className="s-stack" id={formId} noValidate onSubmit={handleSubmit}>
-      <Field label={t("howMuch")}>
-        <AmountInput autoFocus={!editing} onChange={setAmount} value={amount} />
+    <form className="s-stack" id={formId} noValidate onSubmit={handleSubmit} ref={formRef}>
+      {formError && (
+        <p className="s-form-error" role="alert"><AlertIcon size={20} /> {formError}</p>
+      )}
+      <Field error={errors.amount} label={t("howMuch")}>
+        <AmountInput autoFocus={!editing} invalid={Boolean(errors.amount)} onChange={edit("amount", setAmount)} value={amount} />
       </Field>
-      <Field label={t("spentOn")}>
+      <Field error={errors.description} label={t("spentOn")}>
         <input
+          aria-invalid={Boolean(errors.description) || undefined}
           autoComplete="off"
           className="s-input"
+          enterKeyHint="next"
           list="expense-names"
-          onChange={(e) => setDescription(e.target.value)}
+          maxLength={220}
+          onChange={(e) => edit("description", setDescription)(e.target.value)}
           placeholder={t("spentPlaceholder")}
           value={description}
         />
@@ -209,11 +243,11 @@ function ExpenseFields({
       <Field label={t("howPaid")}>
         <ChoiceChips name={t("howPaid")} onChange={setMode} options={fmt.modeOptions} value={mode} />
       </Field>
-      <Field label={t("when")}>
-        <DatePicker onChange={setExpenseAt} value={expenseAt} />
+      <Field error={errors.date} label={t("when")}>
+        <DatePicker onChange={edit("date", setExpenseAt)} value={expenseAt} />
       </Field>
 
-      <Field hint={t("optional")} label={t("billPhoto")}>
+      <Field error={errors.photo} hint={t("optional")} label={t("billPhoto")}>
         <input
           accept="image/*,application/pdf"
           className="s-hidden-input"
@@ -246,7 +280,6 @@ function ExpenseFields({
         )}
       </Field>
 
-      {error && <p className="s-alert s-alert-error">{error}</p>}
     </form>
   );
 }

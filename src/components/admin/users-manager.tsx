@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useMemo, useState, type FormEvent } from "react";
 import { ChevronRightIcon, PlusIcon } from "@/components/admin/icons";
 import {
   ChoiceChips,
@@ -10,11 +10,13 @@ import {
   Field,
   Floating,
   ListSkeleton,
+  focusFirstError,
   Sheet,
   useFmt,
   useToast,
 } from "@/components/admin/simple-ui";
 import { useI18n } from "@/lib/i18n/client";
+import { useCachedJson } from "@/lib/use-cached-json";
 
 type UserRow = {
   id: string;
@@ -36,10 +38,12 @@ type UsersManagerProps = {
 };
 
 export function UsersManager({ currentUserId, currentUserRole, canManage }: UsersManagerProps) {
-  const [users, setUsers] = useState<UserRow[]>([]);
-  const [roles, setRoles] = useState<RoleOption[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState("");
+  const usersQ = useCachedJson<{ users?: UserRow[] }>("/api/admin/users");
+  const rolesQ = useCachedJson<{ roles?: RoleOption[] }>("/api/admin/roles");
+  const users = useMemo(() => usersQ.data?.users ?? [], [usersQ.data]);
+  const roles = useMemo(() => rolesQ.data?.roles ?? [], [rolesQ.data]);
+  const loading = usersQ.loading || rolesQ.loading;
+  const loadErrorRaw = usersQ.error || rolesQ.error;
   const [toast, showToast] = useToast();
   const { t } = useI18n();
   const fmt = useFmt();
@@ -53,51 +57,16 @@ export function UsersManager({ currentUserId, currentUserRole, canManage }: User
   const [roleCode, setRoleCode] = useState("");
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState("");
+  const [userErrors, setUserErrors] = useState<{ email?: string; password?: string; name?: string; role?: string }>({});
 
   /* One user */
   const [viewingId, setViewingId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [confirmDisable, setConfirmDisable] = useState<UserRow | null>(null);
 
-  const fetchData = useCallback(async () => {
-    const [usersRes, rolesRes] = await Promise.all([fetch("/api/admin/users"), fetch("/api/admin/roles")]);
-    return {
-      usersJson: (await usersRes.json()) as { users?: UserRow[]; error?: string },
-      rolesJson: (await rolesRes.json()) as { roles?: RoleOption[]; error?: string },
-      usersOk: usersRes.ok,
-      rolesOk: rolesRes.ok,
-    };
-  }, []);
-
   const load = useCallback(async () => {
-    try {
-      const { usersJson, rolesJson, usersOk, rolesOk } = await fetchData();
-      if (!usersOk) { setLoadError(usersJson.error ?? t("couldNotLoad")); return; }
-      if (!rolesOk) { setLoadError(rolesJson.error ?? t("couldNotLoad")); return; }
-      setLoadError("");
-      setUsers(usersJson.users ?? []);
-      setRoles(rolesJson.roles ?? []);
-    } catch {
-      setLoadError(t("noInternet"));
-    } finally {
-      setLoading(false);
-    }
-  }, [fetchData, t]);
-
-  useEffect(() => {
-    let active = true;
-    fetchData()
-      .then(({ usersJson, rolesJson, usersOk, rolesOk }) => {
-        if (!active) return;
-        if (!usersOk) { setLoadError(usersJson.error ?? t("couldNotLoad")); return; }
-        if (!rolesOk) { setLoadError(rolesJson.error ?? t("couldNotLoad")); return; }
-        setUsers(usersJson.users ?? []);
-        setRoles(rolesJson.roles ?? []);
-      })
-      .catch(() => { if (active) setLoadError(t("noInternet")); })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, [fetchData, t]);
+    await Promise.all([usersQ.reload(), rolesQ.reload()]);
+  }, [usersQ, rolesQ]);
 
   const assignableRoles = useMemo(
     () => roles.filter((r) => currentUserRole === "super_admin" || r.code !== "super_admin"),
@@ -107,7 +76,7 @@ export function UsersManager({ currentUserId, currentUserRole, canManage }: User
   const viewing = users.find((u) => u.id === viewingId) ?? null;
 
   function openCreate() {
-    setEmail(""); setFullName(""); setPassword(""); setShowPassword(false);
+    setEmail(""); setFullName(""); setPassword(""); setShowPassword(false); setUserErrors({});
     setRoleCode(assignableRoles.find((r) => r.code !== "super_admin")?.code ?? assignableRoles[0]?.code ?? "");
     setCreateError("");
     setShowCreate(true);
@@ -115,9 +84,18 @@ export function UsersManager({ currentUserId, currentUserRole, canManage }: User
 
   async function handleCreate(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!email.trim()) { setCreateError(t("enterEmail")); return; }
-    if (password.length < 6) { setCreateError(t("passwordShort")); return; }
-    if (!roleCode) { setCreateError(t("chooseRole")); return; }
+    const found = {
+      name: fullName.trim().length > 120 ? t("textTooLong", { n: 120 }) : undefined,
+      email: !email.trim() ? t("enterEmail") : /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) ? undefined : t("emailInvalid"),
+      password: password.length < 6 ? t("passwordShort") : undefined,
+      role: roleCode ? undefined : t("chooseRole"),
+    };
+    setUserErrors(found);
+    if (found.name || found.email || found.password || found.role) {
+      const form = e.currentTarget;
+      requestAnimationFrame(() => focusFirstError(form));
+      return;
+    }
     setCreateError("");
     setCreating(true);
     try {
@@ -166,7 +144,7 @@ export function UsersManager({ currentUserId, currentUserRole, canManage }: User
         </button>
       )}
 
-      {loadError && <p className="s-alert s-alert-error">{loadError}</p>}
+      {loadErrorRaw && <p className="s-alert s-alert-error">{loadErrorRaw === "!" ? t("noInternet") : loadErrorRaw}</p>}
 
       {loading ? (
         <ListSkeleton rows={3} />
@@ -277,26 +255,26 @@ export function UsersManager({ currentUserId, currentUserRole, canManage }: User
         title={t("addUser")}
       >
         <form className="s-stack" id="user-form" noValidate onSubmit={handleCreate}>
-          <Field label={t("fullName")}>
-            <input autoCapitalize="words" className="s-input" onChange={(e) => setFullName(e.target.value)} placeholder={t("fullNamePlaceholder")} value={fullName} />
+          <Field error={userErrors.name} label={t("fullName")}>
+            <input autoCapitalize="words" className="s-input" maxLength={140} onChange={(e) => { setFullName(e.target.value); setUserErrors((u) => ({ ...u, name: undefined })); }} placeholder={t("fullNamePlaceholder")} value={fullName} />
           </Field>
-          <Field label={t("email")}>
+          <Field error={userErrors.email} label={t("email")}>
             <input
               autoCapitalize="none"
               className="s-input"
               inputMode="email"
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(e) => { setEmail(e.target.value); setUserErrors((u) => ({ ...u, email: undefined })); }}
               placeholder="name@example.com"
               type="email"
               value={email}
             />
           </Field>
-          <Field hint={t("passwordHint")} label={t("password")}>
+          <Field error={userErrors.password} hint={t("passwordHint")} label={t("password")}>
             <span className="s-password">
               <input
                 autoComplete="new-password"
                 className="s-input"
-                onChange={(e) => setPassword(e.target.value)}
+                onChange={(e) => { setPassword(e.target.value); setUserErrors((u) => ({ ...u, password: undefined })); }}
                 placeholder={t("passwordForPerson")}
                 type={showPassword ? "text" : "password"}
                 value={password}
@@ -306,10 +284,10 @@ export function UsersManager({ currentUserId, currentUserRole, canManage }: User
               </button>
             </span>
           </Field>
-          <Field label={t("role")}>
-            <ChoiceChips name={t("role")} onChange={setRoleCode} options={roleOptions} value={roleCode} />
+          <Field error={userErrors.role} label={t("role")}>
+            <ChoiceChips name={t("role")} onChange={(v) => { setRoleCode(v); setUserErrors((u) => ({ ...u, role: undefined })); }} options={roleOptions} value={roleCode} />
           </Field>
-          {createError && <p className="s-alert s-alert-error">{createError}</p>}
+          {createError && <p className="s-form-error" role="alert">{createError}</p>}
         </form>
       </Sheet>
 

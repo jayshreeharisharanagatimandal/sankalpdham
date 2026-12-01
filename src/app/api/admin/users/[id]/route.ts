@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { hasAdminPermission } from "@/lib/auth/admin";
+import { hasAdminPermission, clearAdminSessionCache } from "@/lib/auth/admin";
 import { createAdminClient, recordAuditLog } from "@/lib/supabase/admin";
 
 const UUID_RE =
@@ -135,6 +135,8 @@ export async function PATCH(
       ...(typeof active === "boolean" ? { active } : {}),
     },
   });
+
+  clearAdminSessionCache();
 
   return NextResponse.json({ ok: true });
 }

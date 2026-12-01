@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { hasAdminPermission } from "@/lib/auth/admin";
+import { hasAdminPermission, clearAdminSessionCache } from "@/lib/auth/admin";
 import { createAdminClient, recordAuditLog } from "@/lib/supabase/admin";
 
 const CORE_PERMISSIONS = new Set([
@@ -48,6 +48,8 @@ export async function DELETE(
     action: "permission.deleted",
     details: { code },
   });
+
+  clearAdminSessionCache();
 
   return NextResponse.json({ ok: true });
 }

@@ -5,10 +5,10 @@
    ═══════════════════════════════════════════════════════════ */
 
 /* Text colour on strong green/red fills: white in light mode, near-black in dark mode. */
-:root { --on-strong: #ffffff; --topbar-bg: var(--accent); --topbar-fg: #ffffff; }
-:root[data-theme="dark"] { --on-strong: #1d0f08; --topbar-bg: var(--bg); --topbar-fg: var(--text); }
+:root { --on-strong: #ffffff; --topbar-bg: var(--accent); --topbar-fg: #ffffff; --in-fill: #0b7a4b; --out-fill: #b42318; }
+:root[data-theme="dark"] { --on-strong: #f4ede6; --topbar-bg: var(--bg); --topbar-fg: var(--text); --in-fill: #2f6a50; --out-fill: #8a4239; }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) { --on-strong: #1d0f08; --topbar-bg: var(--bg); --topbar-fg: var(--text); }
+  :root:not([data-theme="light"]) { --on-strong: #f4ede6; --topbar-bg: var(--bg); --topbar-fg: var(--text); --in-fill: #2f6a50; --out-fill: #8a4239; }
 }
 
 .s-shell {
@@ -164,8 +164,8 @@
     box-shadow: var(--shadow-pop);
     cursor: pointer;
   }
-  .s-fab-in { background: var(--in); }
-  .s-fab-out { background: var(--out); }
+  .s-fab-in { background: var(--in-fill); }
+  .s-fab-out { background: var(--out-fill); }
 }
 
 /* Page heading */
@@ -231,8 +231,8 @@
 .s-btn-big { min-height: 58px; font-size: 18px; }
 .s-btn-block { width: 100%; }
 .s-btn-primary { background: var(--accent); color: var(--accent-fg); }
-.s-btn-in { background: var(--in); color: var(--on-strong); }
-.s-btn-out { background: var(--out); color: var(--on-strong); }
+.s-btn-in { background: var(--in-fill); color: var(--on-strong); }
+.s-btn-out { background: var(--out-fill); color: var(--on-strong); }
 .s-btn-ghost { background: var(--bg); color: var(--text); border-color: var(--border-strong); }
 .s-btn-danger { background: var(--danger); color: var(--on-strong); }
 .s-btn-danger-soft { background: var(--danger-bg); color: var(--danger); border-color: var(--danger-border); }
@@ -273,8 +273,8 @@
   color: var(--on-strong);
   box-shadow: var(--shadow-card);
 }
-.s-action-in { background: var(--in); }
-.s-action-out { background: var(--out); }
+.s-action-in { background: var(--in-fill); }
+.s-action-out { background: var(--out-fill); }
 .s-action-icon {
   display: grid;
   place-items: center;
@@ -664,8 +664,8 @@
 .s-bar-label { font-size: 15px; font-weight: 600; color: var(--text-muted); }
 .s-bar-track { height: 18px; border-radius: 999px; background: var(--bg-hover); overflow: hidden; }
 .s-bar { display: block; height: 100%; border-radius: 999px; min-width: 4px; }
-.s-bar-in { background: var(--in); }
-.s-bar-out { background: var(--out); }
+.s-bar-in { background: var(--in-fill); }
+.s-bar-out { background: var(--out-fill); }
 
 .s-mode-table {
   display: grid;
@@ -952,7 +952,7 @@ button.s-action:active { transform: scale(.98); }
   cursor: pointer;
   transition: background .15s;
 }
-.s-switch.on { background: var(--in); }
+.s-switch.on { background: var(--in-fill); }
 .s-switch:disabled { opacity: .6; cursor: not-allowed; }
 .s-switch-knob {
   position: absolute;
@@ -1525,4 +1525,283 @@ body::before {
 /* Respect "reduce motion" */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+/* ═══════════════════════════════════════════════════════════
+   APP FEEL, CALM DARK MODE, NO SIDEWAYS SCROLL, FORM ERRORS
+   ═══════════════════════════════════════════════════════════ */
+
+/* Never scroll sideways (clip keeps sticky headers working) */
+html, body { max-width: 100%; overflow-x: clip; }
+.s-page, .s-main { min-width: 0; }
+
+/* Payment-type table: amounts may wrap instead of pushing the page wider */
+.s-mode-table { grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, auto); column-gap: 14px; }
+.s-mode-table > * { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 400px) { .s-mode-table { font-size: 14px; column-gap: 10px; } }
+.s-total-value, .s-summary-value, .s-entry-amount, .s-detail-amount, .s-month-value { overflow-wrap: anywhere; }
+.s-entry-amount { max-width: 45%; text-align: right; white-space: normal; }
+
+/* Feel like an app, not a web page */
+html { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+button, a, label, [role="tab"], [role="radio"], [role="switch"] { touch-action: manipulation; }
+.s-tabbar, .s-topbar, .s-sidebar, .s-btn, .s-chip, .s-lang, .theme-toggle, .s-fab, .s-action, .s-entry-avatar, .s-tab {
+  -webkit-user-select: none;
+  user-select: none;
+}
+@media (display-mode: standalone) {
+  body { overscroll-behavior-y: none; }
+}
+@media (max-width: 768px) {
+  .s-topbar { padding-top: env(safe-area-inset-top); height: calc(62px + env(safe-area-inset-top)); }
+}
+
+/* Tapped tab / menu item lights up immediately while its page loads */
+.s-side-inner { display: flex; align-items: center; gap: 12px; width: 100%; }
+.s-tab-inner { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+@keyframes s-pulse { 50% { opacity: .55; } }
+.s-tab-inner.is-pending, .s-side-inner.is-pending { color: var(--accent); animation: s-pulse .9s ease-in-out infinite; }
+.s-side-inner.is-pending .s-side-icon { background: var(--accent-soft); color: var(--accent); }
+
+/* Phone: forms and details open as iOS-style sheets that slide up */
+@media (max-width: 768px) {
+  .s-overlay:not(.s-overlay-center) { padding: 0; place-items: end stretch; }
+  .s-overlay:not(.s-overlay-center) .s-sheet {
+    height: calc(100dvh - 14px - env(safe-area-inset-top));
+    max-height: none;
+    margin-top: auto;
+    border-radius: 22px 22px 0 0;
+    animation: s-sheet-up .32s cubic-bezier(.2, .9, .25, 1);
+  }
+  .s-overlay:not(.s-overlay-center) .s-sheet-head { position: relative; padding-top: 18px; }
+  .s-overlay:not(.s-overlay-center) .s-sheet-head::before {
+    content: "";
+    position: absolute;
+    top: 7px;
+    left: 50%;
+    width: 40px;
+    height: 5px;
+    margin-left: -20px;
+    border-radius: 999px;
+    background: var(--border-strong);
+  }
+}
+@keyframes s-sheet-up { from { transform: translateY(100%); } to { transform: none; } }
+
+/* Calm dark mode: soft glows, no neon */
+:root[data-theme="dark"] body::before {
+  background:
+    radial-gradient(40rem 30rem at 0% 0%, rgba(227, 148, 103, .07), transparent 60%),
+    radial-gradient(36rem 28rem at 100% 15%, rgba(227, 148, 103, .05), transparent 62%),
+    var(--bg-page);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) body::before {
+    background:
+      radial-gradient(40rem 30rem at 0% 0%, rgba(227, 148, 103, .07), transparent 60%),
+      radial-gradient(36rem 28rem at 100% 15%, rgba(227, 148, 103, .05), transparent 62%),
+      var(--bg-page);
+  }
+}
+:root[data-theme="dark"] .s-hero { background: linear-gradient(135deg, rgba(48, 40, 35, .8), rgba(40, 33, 29, .6)); }
+:root[data-theme="dark"] .s-side-link.active .s-side-icon,
+:root[data-theme="dark"] .s-avatar { background: linear-gradient(160deg, #c97a52, #9c5634); box-shadow: none; }
+:root[data-theme="dark"] .s-btn-install { background: linear-gradient(160deg, #c97a52, #9c5634); box-shadow: none; }
+:root[data-theme="dark"] .s-action, :root[data-theme="dark"] .s-fab { box-shadow: 0 8px 20px rgba(0, 0, 0, .35); border-color: rgba(255, 255, 255, .08); }
+:root[data-theme="dark"] .s-action::after { opacity: .35; }
+:root[data-theme="dark"] .s-hero-photo { box-shadow: 0 0 0 2px #b8774f; }
+:root[data-theme="dark"] .s-chip.active { color: #1c120c; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .s-hero { background: linear-gradient(135deg, rgba(48, 40, 35, .8), rgba(40, 33, 29, .6)); }
+  :root:not([data-theme="light"]) .s-side-link.active .s-side-icon,
+  :root:not([data-theme="light"]) .s-avatar,
+  :root:not([data-theme="light"]) .s-btn-install { background: linear-gradient(160deg, #c97a52, #9c5634); box-shadow: none; }
+  :root:not([data-theme="light"]) .s-action, :root:not([data-theme="light"]) .s-fab { box-shadow: 0 8px 20px rgba(0, 0, 0, .35); border-color: rgba(255, 255, 255, .08); }
+  :root:not([data-theme="light"]) .s-action::after { opacity: .35; }
+  :root:not([data-theme="light"]) .s-hero-photo { box-shadow: 0 0 0 2px #b8774f; }
+}
+
+/* Form errors: shown under the field that needs fixing */
+.s-field-error {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--danger);
+  font-size: 15px;
+  font-weight: 600;
+  animation: s-rise .2s ease-out;
+}
+.s-field.has-error .s-input,
+.s-field.has-error .s-amount,
+.s-field.has-error .s-search {
+  border-color: var(--danger) !important;
+  box-shadow: 0 0 0 3px var(--danger-bg) !important;
+}
+.s-field.has-error .s-chips .s-chip:not(.active) { border-color: var(--danger-border); }
+@keyframes s-shake { 20%, 60% { transform: translateX(-5px); } 40%, 80% { transform: translateX(5px); } }
+.s-field.has-error.shake { animation: s-shake .35s ease-in-out; }
+.s-form-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--danger-bg);
+  border: 1px solid var(--danger-border);
+  color: var(--danger);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   FILTER BAR (Donations, Expenses, Reports) — sleek and simple
+   ═══════════════════════════════════════════════════════════ */
+.s-filterbar { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.s-filter-top { display: flex; gap: 8px; align-items: center; }
+.s-filter-top .s-search { flex: 1; min-width: 0; }
+.s-search-clear {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  border: none;
+  border-radius: 999px;
+  background: var(--bg-hover);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.s-filter-btn {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 50px;
+  height: 50px;
+  flex-shrink: 0;
+  border: 1px solid var(--glass-edge);
+  border-radius: 16px;
+  background: var(--glass-fill);
+  box-shadow: var(--glass-shine), var(--glass-shadow);
+  color: var(--text-muted);
+  cursor: pointer;
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  transition: transform .14s ease, background-color .18s ease, color .18s ease;
+}
+.s-filter-btn:active { transform: scale(.94); }
+.s-filter-btn.open, .s-filter-btn.on { color: var(--accent); background: var(--accent-soft); }
+.s-filter-count {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-fg);
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 20px;
+  text-align: center;
+}
+
+/* One swipeable row of time periods */
+.s-period-row {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 2px;
+  margin: 0 -2px;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+  -webkit-overflow-scrolling: touch;
+}
+.s-period-row::-webkit-scrollbar { display: none; }
+.s-period {
+  flex: 0 0 auto;
+  min-height: 38px;
+  padding: 0 15px;
+  border: 1px solid var(--glass-edge);
+  border-radius: 999px;
+  background: var(--glass-fill);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  scroll-snap-align: start;
+  transition: transform .14s ease, background-color .18s ease, color .18s ease;
+}
+.s-period:active { transform: scale(.95); }
+.s-period.active { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); box-shadow: 0 4px 12px rgba(194, 58, 10, .22); }
+:root[data-theme="dark"] .s-period.active { box-shadow: none; }
+
+.s-filter-panel, .s-filter-dates {
+  padding: 12px 14px;
+  border-radius: 18px;
+  background: var(--glass-fill);
+  border: 1px solid var(--glass-edge);
+  box-shadow: var(--glass-shine);
+  animation: s-rise .22s ease-out;
+}
+.s-filter-panel { display: flex; flex-direction: column; gap: 8px; }
+.s-filter-panel .s-chip { min-height: 40px; padding: 0 14px; font-size: 15px; }
+.s-filter-clear { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; font-size: 15px; }
+
+/* Version line in Settings */
+.s-version { margin: 4px 0 0; text-align: center; font-size: 13px; color: var(--text-xmuted); }
+
+/* ═══════════════════════════════════════════════════════════
+   SIGN-IN ON PHONES: fits on one screen, no scrolling
+   ═══════════════════════════════════════════════════════════ */
+@media (max-width: 768px) {
+  .s-login { min-height: 100dvh; grid-template-rows: auto 1fr; }
+  .s-login-darshan { height: clamp(150px, 26dvh, 240px); }
+  .s-login-darshan img { object-position: center 14%; }
+  .s-login-darshan-text { padding: 10px 14px 26px; gap: 2px; }
+  .s-login-jay { font-size: 19px; }
+  .s-login-place { font-size: 13px; }
+  .s-login-panel { margin-top: -18px; padding: 16px 18px calc(16px + env(safe-area-inset-bottom)); gap: 0; }
+  .s-login-logo { width: 84px; margin-bottom: 8px; }
+  .s-login-prefs { margin-bottom: 10px; }
+  .s-login-title { font-size: 22px; }
+  .s-login-text { margin: 2px 0 14px; font-size: 15px; }
+  .s-login-panel .s-stack { gap: 12px; }
+  .s-login-panel .s-input { height: 50px; }
+  .s-login-panel .s-btn-big { min-height: 52px; }
+  .s-login-help { margin-top: 12px; font-size: 13px; }
+}
+/* Short phones (e.g. iPhone SE): drop the extras so the form still fits */
+@media (max-width: 768px) and (max-height: 720px) {
+  .s-login-logo, .s-login-text { display: none; }
+  .s-login-darshan { height: clamp(130px, 22dvh, 180px); }
+  .s-login-title { margin-bottom: 10px; }
+}
+/* Keep Bhagwan's face in view on the phone sign-in photo */
+@media (max-width: 768px) {
+  .s-login-darshan { height: clamp(180px, 34dvh, 300px); }
+  .s-login-darshan img { object-position: center 28%; }
+  .s-login-darshan::after { background: linear-gradient(to top, rgba(20, 8, 3, .85) 0%, rgba(20, 8, 3, .2) 30%, transparent 45%); }
+}
+@media (max-width: 768px) and (max-height: 720px) {
+  .s-login-darshan { height: clamp(160px, 28dvh, 200px); }
+  .s-login-darshan img { object-position: center 30%; }
+}
+/* Sign-in photo on phones: frame Bhagwan's face clearly; hide it on small phones */
+@media (max-width: 768px) {
+  .s-login-darshan { height: clamp(230px, 37dvh, 330px); }
+  .s-login-darshan img { object-position: center 46%; }
+  .s-login-darshan::after { background: linear-gradient(to top, rgba(20, 8, 3, .88) 0%, rgba(20, 8, 3, .35) 18%, transparent 32%); }
+  .s-login-darshan-text { padding: 8px 14px 24px; }
+}
+@media (max-width: 768px) and (max-height: 720px) {
+  .s-login-darshan { display: none; }
+  .s-login { grid-template-rows: 1fr; }
+  .s-login-panel { margin-top: 0; border-radius: 0; justify-content: center; padding-top: calc(20px + env(safe-area-inset-top)); }
+  .s-login-logo { display: block; width: 104px; margin-bottom: 12px; }
+  .s-login-text { display: block; }
 }
