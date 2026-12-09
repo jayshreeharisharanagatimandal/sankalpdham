@@ -37,6 +37,7 @@ export type Donation = {
 export function DonationFormSheet({
   open,
   editing,
+  folderId = null,
   nameSuggestions = [],
   onClose,
   onSaved,
@@ -44,6 +45,7 @@ export function DonationFormSheet({
   open: boolean;
   /** The donation being changed, or null to add a new one. */
   editing: Donation | null;
+  folderId?: string | null;
   nameSuggestions?: string[];
   onClose: () => void;
   /** Called after a successful save with a short message to show. */
@@ -67,6 +69,7 @@ export function DonationFormSheet({
       {/* key: start with fresh fields each time the sheet opens for a different entry */}
       <DonationFields
         editing={editing}
+        folderId={folderId}
         formId={formId}
         key={editing?.id ?? "new"}
         nameSuggestions={nameSuggestions}
@@ -81,12 +84,14 @@ type DonationErrors = Partial<Record<"amount" | "donor" | "date" | "receipt" | "
 
 function DonationFields({
   editing,
+  folderId,
   formId,
   nameSuggestions,
   onSaved,
   setSubmitting,
 }: {
   editing: Donation | null;
+  folderId: string | null;
   formId: string;
   nameSuggestions: string[];
   onSaved: (message: string) => void;
@@ -148,6 +153,7 @@ function DonationFields({
           receipt_no: receiptNo.trim() || null,
           notes: notes.trim() || null,
           donated_at: donatedAt,
+          ...(editing ? {} : { folder_id: folderId }),
         }),
       });
       const json = (await res.json().catch(() => ({}))) as { error?: string };

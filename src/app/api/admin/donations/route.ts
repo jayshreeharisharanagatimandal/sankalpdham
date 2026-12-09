@@ -3,6 +3,7 @@ import { hasAdminPermission } from "@/lib/auth/admin";
 import { createAdminClient, recordAuditLog } from "@/lib/supabase/admin";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MODES = ["offline", "online", "upi", "cheque", "bank_transfer"];
 
 /**
@@ -58,7 +59,7 @@ export async function POST(request: Request) {
   if (typeof body !== "object" || body === null)
     return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
 
-  const { donor_name, amount, mode, receipt_no, notes, donated_at } =
+  const { donor_name, amount, mode, receipt_no, notes, donated_at, folder_id } =
     body as Record<string, unknown>;
 
   if (
@@ -73,6 +74,7 @@ export async function POST(request: Request) {
 
   const validModes = ["offline", "online", "upi", "cheque", "bank_transfer"];
   const cleanMode = typeof mode === "string" && validModes.includes(mode) ? mode : "offline";
+  const cleanFolderId = typeof folder_id === "string" && UUID_RE.test(folder_id) ? folder_id : null;
 
   const admin = createAdminClient();
   const { data, error } = await admin.from("donations").insert({
@@ -82,6 +84,7 @@ export async function POST(request: Request) {
     receipt_no: typeof receipt_no === "string" && receipt_no.trim() ? receipt_no.trim() : null,
     notes: typeof notes === "string" && notes.trim() ? notes.trim() : null,
     donated_at: typeof donated_at === "string" && donated_at ? donated_at : new Date().toISOString().slice(0, 10),
+    folder_id: cleanFolderId,
     created_by: session.userId,
   }).select().single();
 

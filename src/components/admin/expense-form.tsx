@@ -41,12 +41,14 @@ export function isPdfPath(path: string | null): boolean {
 export function ExpenseFormSheet({
   open,
   editing,
+  folderId = null,
   descriptionSuggestions = [],
   onClose,
   onSaved,
 }: {
   open: boolean;
   editing: Expense | null;
+  folderId?: string | null;
   descriptionSuggestions?: string[];
   onClose: () => void;
   onSaved: (message: string) => void;
@@ -69,6 +71,7 @@ export function ExpenseFormSheet({
       <ExpenseFields
         descriptionSuggestions={descriptionSuggestions}
         editing={editing}
+        folderId={folderId}
         formId={formId}
         key={editing?.id ?? "new"}
         onSaved={onSaved}
@@ -80,12 +83,14 @@ export function ExpenseFormSheet({
 
 function ExpenseFields({
   editing,
+  folderId,
   formId,
   descriptionSuggestions,
   onSaved,
   setBusy,
 }: {
   editing: Expense | null;
+  folderId: string | null;
   formId: string;
   descriptionSuggestions: string[];
   onSaved: (message: string) => void;
@@ -199,6 +204,7 @@ function ExpenseFields({
           expense_at: expenseAt,
           proof_path: uploadedPath,
           proof_url: uploadedUrl,
+          ...(editing ? {} : { folder_id: folderId }),
         }),
       });
       const json = (await res.json().catch(() => ({}))) as { error?: string };

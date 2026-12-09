@@ -47,11 +47,7 @@ export default async function AdminPage() {
 
       <HomeBoard
         perms={{
-          addDonation: perms.has("donations.write"),
-          addExpense: perms.has("expenses.write"),
-          viewDonations: perms.has("donations.view"),
-          viewExpenses: perms.has("expenses.view"),
-          viewReports: perms.has("analytics.view"),
+          manageFolders: perms.has("folders.manage"),
         }}
       />
 

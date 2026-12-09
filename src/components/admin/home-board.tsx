@@ -1,185 +1,206 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useMemo, useState } from "react";
-import { DonationFormSheet } from "@/components/admin/donation-form";
-import { ExpenseFormSheet } from "@/components/admin/expense-form";
-import { ChartIcon, ChevronRightIcon, InIcon, OutIcon } from "@/components/admin/icons";
+import { useCallback, useState, type FormEvent } from "react";
+import { ChevronRightIcon, FileIcon, PlusIcon } from "@/components/admin/icons";
 import {
   EmptyState,
-  EntryRow,
+  Field,
   ListSkeleton,
-  Skeleton,
+  Sheet,
+  focusFirstError,
   formatMoney,
-  localISO,
-  uniqueRecent,
-  useFmt,
   useToast,
 } from "@/components/admin/simple-ui";
+import { pickFolderName } from "@/lib/folder-name";
 import { useI18n } from "@/lib/i18n/client";
 import { revalidateMatching, useCachedJson } from "@/lib/use-cached-json";
 
-type Summary = { totalIncome: number; totalExpense: number; netBalance: number };
-type Recent = { id: string; kind: "in" | "out"; title: string; amount: number; date: string; created: string; mode: string };
-
-type Perms = {
-  addDonation: boolean;
-  addExpense: boolean;
-  viewDonations: boolean;
-  viewExpenses: boolean;
-  viewReports: boolean;
+type FolderRow = {
+  id: string;
+  name: string;
+  name_en?: string | null;
+  name_gu?: string | null;
+  name_hi?: string | null;
+  description: string | null;
+  totalIncome: number;
+  incomeCount: number;
+  totalExpense: number;
+  expenseCount: number;
+  netBalance: number;
 };
 
-type DonationLite = { id: string; donor_name: string; amount: number; donated_at: string; created_at: string; mode: string };
-type ExpenseLite = { id: string; description: string; amount: number; expense_at: string; created_at: string; mode: string };
-
-/** Same address the Reports page uses for "This month", so both share one cached answer. */
-export function thisMonthAnalyticsUrl() {
-  const now = new Date();
-  const p = new URLSearchParams({
-    perPage: "20",
-    incomePage: "1",
-    expensePage: "1",
-    from: localISO(new Date(now.getFullYear(), now.getMonth(), 1)),
-    to: localISO(new Date(now.getFullYear(), now.getMonth() + 1, 0)),
-  });
-  return `/api/admin/analytics?${p.toString()}`;
-}
+type Perms = {
+  manageFolders: boolean;
+};
 
 export function HomeBoard({ perms }: { perms: Perms }) {
-  const [adding, setAdding] = useState<"donation" | "expense" | null>(null);
+  const { t, lang } = useI18n();
   const [toast, showToast] = useToast();
-  const { t, locale } = useI18n();
-  const fmt = useFmt();
+  const foldersQ = useCachedJson<{ folders?: FolderRow[] }>("/api/admin/folders");
+  const folders = foldersQ.data?.folders ?? [];
 
-  const summaryQ = useCachedJson<{ summary: Summary }>(perms.viewReports ? thisMonthAnalyticsUrl() : null);
-  const donationsQ = useCachedJson<{ donations: DonationLite[] }>(perms.viewDonations ? "/api/admin/donations" : null);
-  const expensesQ = useCachedJson<{ expenses: ExpenseLite[] }>(perms.viewExpenses ? "/api/admin/expenses" : null);
+  const [showCreate, setShowCreate] = useState(false);
+  const [nameEn, setNameEn] = useState("");
+  const [nameGu, setNameGu] = useState("");
+  const [nameHi, setNameHi] = useState("");
+  const [description, setDescription] = useState("");
+  const [nameError, setNameError] = useState<string | undefined>(undefined);
+  const [formError, setFormError] = useState("");
+  const [saving, setSaving] = useState(false);
 
-  const data = useMemo(() => {
-    if (donationsQ.loading || expensesQ.loading) return null;
-    const donations = donationsQ.data?.donations ?? [];
-    const expenses = expensesQ.data?.expenses ?? [];
-    const recent: Recent[] = [
-      ...donations.slice(0, 6).map((d) => ({ id: d.id, kind: "in" as const, title: d.donor_name, amount: Number(d.amount), date: d.donated_at, created: d.created_at, mode: d.mode })),
-      ...expenses.slice(0, 6).map((x) => ({ id: x.id, kind: "out" as const, title: x.description, amount: Number(x.amount), date: x.expense_at, created: x.created_at, mode: x.mode })),
-    ]
-      .sort((a, b) => (b.date + b.created).localeCompare(a.date + a.created))
-      .slice(0, 6);
-    return {
-      recent,
-      donorNames: uniqueRecent(donations.map((d) => d.donor_name)),
-      expenseNames: uniqueRecent(expenses.map((x) => x.description)),
-    };
-  }, [donationsQ.loading, donationsQ.data, expensesQ.loading, expensesQ.data]);
+  const openCreate = useCallback(() => {
+    setNameEn("");
+    setNameGu("");
+    setNameHi("");
+    setDescription("");
+    setNameError(undefined);
+    setFormError("");
+    setShowCreate(true);
+  }, []);
 
-  const error = donationsQ.error || expensesQ.error || summaryQ.error;
+  const closeCreate = useCallback(() => setShowCreate(false), []);
 
-  const closeForm = useCallback(() => setAdding(null), []);
-  const handleSaved = useCallback(
-    (message: string) => {
-      setAdding(null);
-      showToast(message);
-      revalidateMatching("/api/admin/");
-    },
-    [showToast],
-  );
+  async function handleCreate(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!nameEn.trim() && !nameGu.trim() && !nameHi.trim()) {
+      setNameError(t("enterFolderName"));
+      const form = e.currentTarget;
+      requestAnimationFrame(() => focusFirstError(form));
+      return;
+    }
 
-  const monthName = new Intl.DateTimeFormat(locale, { month: "long" }).format(new Date());
-  const s = summaryQ.data?.summary;
+    setFormError("");
+    setSaving(true);
+    try {
+      const res = await fetch("/api/admin/folders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name_en: nameEn.trim(),
+          name_gu: nameGu.trim(),
+          name_hi: nameHi.trim(),
+          description: description.trim() || null,
+        }),
+      });
+      const json = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        setFormError(json.error ?? t("couldNotSave"));
+        return;
+      }
+      setShowCreate(false);
+      showToast(t("folderCreated"));
+      revalidateMatching("/api/admin/folders");
+      await foldersQ.reload();
+    } catch {
+      setFormError(t("noInternet"));
+    } finally {
+      setSaving(false);
+    }
+  }
 
   return (
     <div className="s-stack">
-      {(perms.addDonation || perms.addExpense) && (
-        <div className="s-actions">
-          {perms.addDonation && (
-            <button className="s-action s-action-in" onClick={() => setAdding("donation")} type="button">
-              <span className="s-action-icon"><InIcon size={30} /></span>
-              <span className="s-action-text">
-                <strong>{t("addDonation")}</strong>
-                <small>{t("moneyReceived")}</small>
-              </span>
-            </button>
-          )}
-          {perms.addExpense && (
-            <button className="s-action s-action-out" onClick={() => setAdding("expense")} type="button">
-              <span className="s-action-icon"><OutIcon size={30} /></span>
-              <span className="s-action-text">
-                <strong>{t("addExpense")}</strong>
-                <small>{t("moneySpent")}</small>
-              </span>
+      <section className="s-stack-sm">
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+          <h2 className="s-section-title" style={{ margin: 0 }}>{t("foldersTitle")}</h2>
+          {perms.manageFolders && (
+            <button className="s-btn s-btn-primary" onClick={openCreate} type="button">
+              <PlusIcon size={20} /> {t("newFolder")}
             </button>
           )}
         </div>
-      )}
 
-      {perms.viewReports && (
-        <Link className="s-card s-month" href="/admin/analytics">
-          <div className="s-month-head">
-            <span className="s-card-title">{t("monthSoFar", { month: monthName })}</span>
-            <span className="s-month-link"><ChartIcon size={18} /> {t("nav.reports")} <ChevronRightIcon size={18} /></span>
+        {foldersQ.error && (
+          <p className="s-alert s-alert-error">{foldersQ.error === "!" ? t("noInternet") : foldersQ.error}</p>
+        )}
+
+        {foldersQ.loading ? (
+          <ListSkeleton rows={3} />
+        ) : folders.length === 0 ? (
+          <EmptyState text={t("noFoldersHint")} title={t("noFoldersYet")} />
+        ) : (
+          <div className="s-list">
+            {folders.map((f) => (
+              <Link className="s-entry" href={`/admin/folders/${f.id}`} key={f.id}>
+                <span className="s-entry-avatar">
+                  <FileIcon size={22} />
+                </span>
+                <span className="s-entry-text">
+                  <span className="s-entry-title">{pickFolderName(f, lang)}</span>
+                  <span className="s-entry-sub">
+                    {t("received")}: {formatMoney(f.totalIncome)} · {t("spent")}: {formatMoney(f.totalExpense)} · {t("balance")}: {formatMoney(f.netBalance)}
+                  </span>
+                </span>
+                <ChevronRightIcon size={22} />
+              </Link>
+            ))}
           </div>
-          <div className="s-month-grid">
-            <div>
-              <span className="s-month-label">{t("received")}</span>
-              {s ? <span className="s-month-value s-in">{formatMoney(s.totalIncome)}</span> : <Skeleton height={24} width="80%" />}
-            </div>
-            <div>
-              <span className="s-month-label">{t("spent")}</span>
-              {s ? <span className="s-month-value s-out">{formatMoney(s.totalExpense)}</span> : <Skeleton height={24} width="80%" />}
-            </div>
-            <div>
-              <span className="s-month-label">{t("balance")}</span>
-              {s ? <span className="s-month-value">{formatMoney(s.netBalance)}</span> : <Skeleton height={24} width="80%" />}
-            </div>
-          </div>
-        </Link>
-      )}
+        )}
+      </section>
 
-      {error && <p className="s-alert s-alert-error">{error === "!" ? t("noInternet") : error}</p>}
-
-      {(perms.viewDonations || perms.viewExpenses) && (
-        <section className="s-stack-sm">
-          <h2 className="s-section-title">{t("latestEntries")}</h2>
-          {data === null ? (
-            <ListSkeleton rows={4} />
-          ) : data.recent.length === 0 ? (
-            <EmptyState text={t("useButtons")} title={t("nothingYet")} />
-          ) : (
-            <div className="s-list">
-              {data.recent.map((r) => (
-                <EntryRow
-                  amount={r.amount}
-                  href={r.kind === "in" ? "/admin/donations" : "/admin/expenses"}
-                  key={`${r.kind}-${r.id}`}
-                  kind={r.kind}
-                  subtitle={`${fmt.day(r.date)} · ${fmt.mode(r.mode)}`}
-                  title={r.title}
-                />
-              ))}
-            </div>
-          )}
-        </section>
-      )}
-
-      {perms.addDonation && (
-        <DonationFormSheet
-          editing={null}
-          nameSuggestions={data?.donorNames}
-          onClose={closeForm}
-          onSaved={handleSaved}
-          open={adding === "donation"}
-        />
-      )}
-      {perms.addExpense && (
-        <ExpenseFormSheet
-          descriptionSuggestions={data?.expenseNames}
-          editing={null}
-          onClose={closeForm}
-          onSaved={handleSaved}
-          open={adding === "expense"}
-        />
-      )}
+      <Sheet
+        footer={
+          <button className="s-btn s-btn-primary s-btn-big s-btn-block" disabled={saving} form="folder-create-form" type="submit">
+            {saving ? t("saving") : t("createFolder")}
+          </button>
+        }
+        onClose={closeCreate}
+        open={showCreate}
+        title={t("newFolder")}
+      >
+        <form className="s-stack" id="folder-create-form" noValidate onSubmit={handleCreate}>
+          <Field error={nameError} label={t("folderNameEn")}>
+            <input
+              autoFocus
+              className="s-input"
+              maxLength={120}
+              onChange={(e) => {
+                setNameEn(e.target.value);
+                setNameError(undefined);
+                setFormError("");
+              }}
+              placeholder="e.g. Mandir Utara Bhavan"
+              value={nameEn}
+            />
+          </Field>
+          <Field label={t("folderNameGu")}>
+            <input
+              className="s-input"
+              maxLength={120}
+              onChange={(e) => {
+                setNameGu(e.target.value);
+                setNameError(undefined);
+                setFormError("");
+              }}
+              placeholder="દા.ત. મંદિર ઉતારા ભવન બાંધકામ"
+              value={nameGu}
+            />
+          </Field>
+          <Field label={t("folderNameHi")}>
+            <input
+              className="s-input"
+              maxLength={120}
+              onChange={(e) => {
+                setNameHi(e.target.value);
+                setNameError(undefined);
+                setFormError("");
+              }}
+              placeholder="जैसे मंदिर उतारा भवन निर्माण"
+              value={nameHi}
+            />
+          </Field>
+          <Field label={t("folderDesc")}>
+            <input
+              className="s-input"
+              maxLength={200}
+              onChange={(e) => setDescription(e.target.value)}
+              value={description}
+            />
+          </Field>
+          {formError && <p className="s-form-error" role="alert">{formError}</p>}
+        </form>
+      </Sheet>
 
       {toast}
     </div>
