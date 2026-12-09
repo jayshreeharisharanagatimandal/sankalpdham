@@ -6,6 +6,8 @@ const rawMobile = process.env.ADMIN_MOBILE?.trim();
 const rawEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
 const password = process.env.ADMIN_PASSWORD;
 const fullName = process.env.ADMIN_NAME?.trim() || "Super Admin";
+const shouldReset = process.argv.includes("--reset");
+const resetAll = process.argv.includes("--all");
 
 function normalizeMobile(input) {
   const digits = input.replace(/[^\d]/g, "");
@@ -32,21 +34,50 @@ const supabase = createClient(supabaseUrl, serviceRoleKey, {
   auth: { autoRefreshToken: false, persistSession: false },
 });
 
-let page = 1;
-let adminUser = null;
-const perPage = 1000;
-
-while (!adminUser) {
-  const { data, error } = await supabase.auth.admin.listUsers({
-    page,
-    perPage,
-  });
-  if (error) throw error;
-
-  adminUser = data.users.find((user) => user.email?.toLowerCase() === email);
-  if (adminUser || data.users.length < perPage) break;
-  page += 1;
+async function listAllUsers() {
+  const all = [];
+  let page = 1;
+  const perPage = 1000;
+  while (true) {
+    const { data, error } = await supabase.auth.admin.listUsers({ page, perPage });
+    if (error) throw error;
+    all.push(...data.users);
+    if (data.users.length < perPage) break;
+    page += 1;
+  }
+  return all;
 }
+
+const existingUsers = await listAllUsers();
+
+if (shouldReset) {
+  const { data: superRoles } = await supabase
+    .from("admin_user_roles")
+    .select("user_id")
+    .eq("role_code", "super_admin");
+  const superAdminIds = new Set((superRoles ?? []).map((r) => r.user_id));
+
+  for (const user of existingUsers) {
+    const userEmail = user.email?.toLowerCase() ?? "";
+    const isTarget =
+      resetAll ||
+      userEmail === email ||
+      superAdminIds.has(user.id) ||
+      userEmail === "admin@gmail.com" ||
+      userEmail === "admin@sankalpdham.local";
+
+    if (isTarget) {
+      await supabase.from("admin_user_roles").delete().eq("user_id", user.id);
+      const { error: delErr } = await supabase.auth.admin.deleteUser(user.id);
+      if (delErr) throw delErr;
+      console.log(`Deleted existing user: ${user.email ?? user.id}`);
+    }
+  }
+}
+
+let adminUser = shouldReset
+  ? null
+  : existingUsers.find((user) => user.email?.toLowerCase() === email) ?? null;
 
 const metadata = cleanMobile ? { full_name: fullName, mobile: cleanMobile } : { full_name: fullName };
 
@@ -63,12 +94,14 @@ if (!adminUser) {
   });
   if (error) throw error;
   adminUser = data.user;
+  console.log(`Created admin user: ${cleanMobile ?? email}`);
 } else if (password) {
   const { error: updateError } = await supabase.auth.admin.updateUserById(
     adminUser.id,
     { password, email_confirm: true, user_metadata: metadata },
   );
   if (updateError) throw updateError;
+  console.log(`Updated password for: ${cleanMobile ?? email}`);
 }
 
 const { error } = await supabase
