@@ -3,26 +3,28 @@
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Field, focusFirstError } from "@/components/admin/simple-ui";
+import { normalizeMobile } from "@/lib/auth/mobile";
 import { useI18n } from "@/lib/i18n/client";
 
 export function LoginForm() {
   const router = useRouter();
-  const [email, setEmail] = useState("");
+  const [mobile, setMobile] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
-  const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({});
+  const [fieldErrors, setFieldErrors] = useState<{ mobile?: string; password?: string }>({});
   const [submitting, setSubmitting] = useState(false);
   const { t } = useI18n();
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const cleanMobile = normalizeMobile(mobile);
     const found = {
-      email: !email.trim() ? t("enterEmail") : /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) ? undefined : t("emailInvalid"),
+      mobile: !mobile.trim() ? t("enterMobile") : cleanMobile ? undefined : t("mobileInvalid"),
       password: password ? undefined : t("passwordRequired"),
     };
     setFieldErrors(found);
-    if (found.email || found.password) {
+    if (found.mobile || found.password) {
       const form = event.currentTarget;
       requestAnimationFrame(() => focusFirstError(form));
       return;
@@ -33,7 +35,7 @@ export function LoginForm() {
       const response = await fetch("/api/admin/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim(), password }),
+        body: JSON.stringify({ mobile: mobile.trim(), password }),
       });
       const result: { error?: string } = await response.json();
       if (!response.ok) {
@@ -51,17 +53,16 @@ export function LoginForm() {
 
   return (
     <form className="s-stack" noValidate onSubmit={submit}>
-      <Field error={fieldErrors.email} label={t("email")}>
+      <Field error={fieldErrors.mobile} label={t("mobile")}>
         <input
-          aria-invalid={Boolean(fieldErrors.email) || undefined}
-          autoCapitalize="none"
-          autoComplete="username"
+          aria-invalid={Boolean(fieldErrors.mobile) || undefined}
+          autoComplete="tel"
           className="s-input"
-          inputMode="email"
-          onChange={(e) => { setEmail(e.target.value); setFieldErrors((f) => ({ ...f, email: undefined })); setError(""); }}
-          placeholder={t("emailPlaceholder")}
-          type="email"
-          value={email}
+          inputMode="tel"
+          onChange={(e) => { setMobile(e.target.value); setFieldErrors((f) => ({ ...f, mobile: undefined })); setError(""); }}
+          placeholder={t("mobilePlaceholder")}
+          type="tel"
+          value={mobile}
         />
       </Field>
       <Field error={fieldErrors.password} label={t("password")}>

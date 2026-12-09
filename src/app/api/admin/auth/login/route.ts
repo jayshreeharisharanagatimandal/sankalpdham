@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
 import { getAdminSession } from "@/lib/auth/admin";
+import { mobileToAuthEmail, normalizeMobile } from "@/lib/auth/mobile";
 import { isSupabasePublicConfigConfigured } from "@/lib/supabase/config";
 import { createClient } from "@/lib/supabase/server";
 
 export async function POST(request: Request) {
   if (!isSupabasePublicConfigConfigured()) {
-    return NextResponse.json({ error: "Local Supabase is not configured." }, { status: 503 });
+    return NextResponse.json({ error: "Supabase is not configured." }, { status: 503 });
   }
 
   let body: unknown;
@@ -15,32 +16,42 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid request." }, { status: 400 });
   }
 
-  if (
-    typeof body !== "object" || body === null ||
-    !("email" in body) || !("password" in body) ||
-    typeof body.email !== "string" || typeof body.password !== "string" ||
-    !body.email.trim() || !body.password
-  ) {
-    return NextResponse.json({ error: "Enter your email and password." }, { status: 400 });
+  if (typeof body !== "object" || body === null) {
+    return NextResponse.json({ error: "Enter your mobile number and password." }, { status: 400 });
+  }
+
+  const { mobile, email, password } = body as Record<string, unknown>;
+  if (typeof password !== "string" || !password) {
+    return NextResponse.json({ error: "Enter your mobile number and password." }, { status: 400 });
+  }
+
+  let authEmail = "";
+  if (typeof mobile === "string" && mobile.trim()) {
+    const normalized = normalizeMobile(mobile);
+    if (!normalized) {
+      return NextResponse.json({ error: "Enter a valid mobile number." }, { status: 400 });
+    }
+    authEmail = mobileToAuthEmail(normalized);
+  } else if (typeof email === "string" && email.trim()) {
+    authEmail = email.trim().toLowerCase();
+  } else {
+    return NextResponse.json({ error: "Enter your mobile number and password." }, { status: 400 });
   }
 
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithPassword({
-    email: body.email.trim(),
-    password: body.password,
+    email: authEmail,
+    password,
   });
   if (error) {
-    return NextResponse.json({ error: "Email or password is incorrect." }, { status: 401 });
+    return NextResponse.json({ error: "Mobile number or password is incorrect." }, { status: 401 });
   }
 
-  // Use the same client that just signed in, so it sees the new session.
-  const session = await getAdminSession(supabase);
+  const session = await getAdminSession();
   if (!session?.permissions.includes("dashboard.view")) {
-    await supabase.auth.signOut();
-    return NextResponse.json(
-      { error: "This account is not allowed to use the app. Ask the admin to give you access." },
-      { status: 403 },
-    );
+    const { error: signOutError } = await supabase.auth.signOut();
+    if (signOutError) throw signOutError;
+    return NextResponse.json({ error: "This account does not have admin access." }, { status: 403 });
   }
 
   return NextResponse.json({ ok: true });

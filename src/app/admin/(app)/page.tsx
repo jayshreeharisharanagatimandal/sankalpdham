@@ -87,7 +87,7 @@ export default async function AdminPage() {
         <h2 className="s-section-title">{t("myAccount")}</h2>
         <div className="s-card s-account">
           <div className="s-details">
-            <div className="s-detail-row"><span className="s-detail-label">{t("email")}</span><span className="s-detail-value">{session.email}</span></div>
+            <div className="s-detail-row"><span className="s-detail-label">{t("mobile")}</span><span className="s-detail-value">{session.mobile || session.email}</span></div>
             <div className="s-detail-row"><span className="s-detail-label">{t("role")}</span><span className="s-detail-value">{session.roleName}</span></div>
             <div className="s-detail-row"><span className="s-detail-label">{t("status")}</span><span className="s-detail-value s-in">{t("active")}</span></div>
           </div>

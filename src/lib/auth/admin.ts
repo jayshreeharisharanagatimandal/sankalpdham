@@ -2,12 +2,14 @@ import { createHash } from "node:crypto";
 import { cookies } from "next/headers";
 import { cache } from "react";
 import { DEMO_SESSION, isDemoMode } from "@/lib/demo";
+import { extractDisplayMobile } from "@/lib/auth/mobile";
 import { SUPABASE_COOKIE_NAME } from "@/lib/supabase/config";
 import { createClient } from "@/lib/supabase/server";
 
 export type AdminSession = {
   userId: string;
   email: string;
+  mobile: string;
   role: string;
   roleName: string;
   permissions: string[];
@@ -104,6 +106,7 @@ async function loadAdminSession(supabase: ServerSupabase): Promise<AdminSession 
   return {
     userId: user.id,
     email: user.email ?? "",
+    mobile: extractDisplayMobile(user),
     role: role.code,
     roleName: role.name,
     permissions: [

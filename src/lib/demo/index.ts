@@ -16,6 +16,7 @@ const DEMO_SESSION_ID = "00000000-0000-4000-8000-000000000001";
 export const DEMO_SESSION: AdminSession = {
   userId: DEMO_SESSION_ID,
   email: "demo@sankalpdham.local",
+  mobile: "9876543210",
   role: "super_admin",
   roleName: "Super Admin (demo)",
   permissions: [

@@ -25,10 +25,5 @@ export function getSupabasePublicConfig() {
 }
 
 export function getSupabaseServerConfig() {
-  const { url: publicUrl, anonKey } = getSupabasePublicConfig();
-  // Inside Docker containers, SUPABASE_INTERNAL_URL points to host.docker.internal:54321
-  // while browsers continue using NEXT_PUBLIC_SUPABASE_URL (http://127.0.0.1:54321).
-  const url = process.env.SUPABASE_INTERNAL_URL || publicUrl;
-
-  return { url, anonKey };
+  return getSupabasePublicConfig();
 }

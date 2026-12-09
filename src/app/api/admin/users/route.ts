@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { hasAdminPermission, clearAdminSessionCache } from "@/lib/auth/admin";
+import { extractDisplayMobile, mobileToAuthEmail, normalizeMobile } from "@/lib/auth/mobile";
 import { createAdminClient, recordAuditLog } from "@/lib/supabase/admin";
 
 function isUserActive(bannedUntil?: string | null) {
@@ -37,6 +38,7 @@ export async function GET() {
     return {
       id: u.id,
       email: u.email ?? "",
+      mobile: extractDisplayMobile(u),
       fullName:
         typeof u.user_metadata?.full_name === "string"
           ? u.user_metadata.full_name
@@ -69,24 +71,23 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
   }
 
-  const { email, password, fullName, roleCode } = body as Record<string, unknown>;
+  const { mobile, password, fullName, roleCode } = body as Record<string, unknown>;
+  const cleanMobile = typeof mobile === "string" ? normalizeMobile(mobile) : null;
 
   if (
-    typeof email !== "string" ||
-    !email.trim() ||
-    !email.includes("@") ||
+    !cleanMobile ||
     typeof password !== "string" ||
-    password.length < 6 ||
+    password.length === 0 ||
     typeof roleCode !== "string" ||
     !roleCode.trim()
   ) {
     return NextResponse.json(
-      { error: "Provide a valid email, password (min 6 characters), and role." },
+      { error: "Provide a valid mobile number, password, and role." },
       { status: 400 },
     );
   }
 
-  const cleanEmail = email.trim().toLowerCase();
+  const cleanEmail = mobileToAuthEmail(cleanMobile);
   const cleanRole = roleCode.trim();
   const cleanName = typeof fullName === "string" ? fullName.trim() : "";
 
@@ -112,7 +113,7 @@ export async function POST(request: Request) {
     email: cleanEmail,
     password,
     email_confirm: true,
-    user_metadata: { full_name: cleanName },
+    user_metadata: { full_name: cleanName, mobile: cleanMobile },
   });
 
   if (createError || !created.user) {
