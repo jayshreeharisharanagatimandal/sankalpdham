@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { hasAdminPermission } from "@/lib/auth/admin";
-import { createDatabaseClient, recordAuditLog } from "@/lib/mongodb";
+import { canViewAllEntries } from "@/lib/auth/entry-scope";
+import { attachEntryAuditNames, createDatabaseClient, recordAuditLog } from "@/lib/mongodb";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -31,6 +32,10 @@ export async function GET(request: Request) {
     .order("expense_at", { ascending: false })
     .order("created_at", { ascending: false });
   let sums = admin.from("expenses").select("amount");
+  if (!canViewAllEntries(session, "expenses")) {
+    list = list.eq("created_by", session.userId);
+    sums = sums.eq("created_by", session.userId);
+  }
 
   if (DATE_RE.test(from)) { list = list.gte("expense_at", from); sums = sums.gte("expense_at", from); }
   if (DATE_RE.test(to)) { list = list.lte("expense_at", to); sums = sums.lte("expense_at", to); }
@@ -44,7 +49,8 @@ export async function GET(request: Request) {
   if (listRes.error || sumRes.error) return NextResponse.json({ error: "Failed to load expenses." }, { status: 500 });
 
   const totalAmount = (sumRes.data ?? []).reduce((s: number, r: import("@/lib/mongodb").MongoRow) => s + (Number(r.amount) || 0), 0);
-  return NextResponse.json({ expenses: listRes.data, total: listRes.count ?? 0, totalAmount, page, perPage });
+  const expenses = await attachEntryAuditNames(listRes.data ?? []);
+  return NextResponse.json({ expenses, total: listRes.count ?? 0, totalAmount, page, perPage });
 }
 
 export async function POST(request: Request) {
@@ -83,6 +89,9 @@ export async function POST(request: Request) {
     expense_at: typeof expense_at === "string" && expense_at ? expense_at : new Date().toISOString().slice(0, 10),
     folder_id: cleanFolderId,
     created_by: session.userId,
+    created_by_name: session.userName || session.mobile,
+    updated_by: null,
+    updated_by_name: null,
   }).select().single();
 
   if (error) return NextResponse.json({ error: "Failed to save expense." }, { status: 500 });

@@ -29,6 +29,11 @@ export type Expense = {
   proof_url: string | null;
   expense_at: string;
   created_at: string;
+  created_by?: string | null;
+  created_by_name?: string;
+  updated_by?: string | null;
+  updated_by_name?: string | null;
+  updated_at?: string | null;
 };
 
 export function isPdfPath(path: string | null): boolean {

@@ -25,6 +25,7 @@ type DonationRow = {
   receipt_no: string | null;
   notes: string | null;
   donated_at: string;
+  created_by_name?: string;
 };
 
 type ExpenseRow = {
@@ -35,6 +36,7 @@ type ExpenseRow = {
   proof_path: string | null;
   proof_url: string | null;
   expense_at: string;
+  created_by_name?: string;
 };
 
 type Paged<T> = { items: T[]; total: number; page: number; perPage: number; totalPages: number };
@@ -237,7 +239,7 @@ export function AnalyticsBoard() {
                 <h3 className="s-group-title">{fmt.day(g.day)}</h3>
                 <div className="s-list">
                   {g.items.map((r) => (
-                    <EntryRow amount={Number(r.amount)} key={r.id} kind="in" subtitle={fmt.mode(r.mode)} title={r.donor_name} />
+                  <EntryRow amount={Number(r.amount)} key={r.id} kind="in" subtitle={[fmt.mode(r.mode), r.created_by_name].filter(Boolean).join(" · ")} title={r.donor_name} />
                   ))}
                 </div>
               </section>
@@ -259,7 +261,7 @@ export function AnalyticsBoard() {
                 <h3 className="s-group-title">{fmt.day(g.day)}</h3>
                 <div className="s-list">
                   {g.items.map((r) => (
-                    <EntryRow amount={Number(r.amount)} key={r.id} kind="out" subtitle={fmt.mode(r.mode)} title={r.description} />
+                  <EntryRow amount={Number(r.amount)} key={r.id} kind="out" subtitle={[fmt.mode(r.mode), r.created_by_name].filter(Boolean).join(" · ")} title={r.description} />
                   ))}
                 </div>
               </section>

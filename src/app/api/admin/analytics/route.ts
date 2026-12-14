@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { hasAdminPermission } from "@/lib/auth/admin";
-import { createDatabaseClient } from "@/lib/mongodb";
+import { canViewAllEntries } from "@/lib/auth/entry-scope";
+import { attachEntryAuditNames, createDatabaseClient } from "@/lib/mongodb";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -33,6 +34,10 @@ export async function GET(request: Request) {
     .order("created_at", { ascending: false });
 
   let incomeSummaryQuery = admin.from("donations").select("amount, mode");
+  if (!canViewAllEntries(session, "donations")) {
+    incomeListQuery = incomeListQuery.eq("created_by", session.userId);
+    incomeSummaryQuery = incomeSummaryQuery.eq("created_by", session.userId);
+  }
 
   if (from) {
     incomeListQuery = incomeListQuery.gte("donated_at", from);
@@ -63,6 +68,10 @@ export async function GET(request: Request) {
     .order("created_at", { ascending: false });
 
   let expenseSummaryQuery = admin.from("expenses").select("amount, mode");
+  if (!canViewAllEntries(session, "expenses")) {
+    expenseListQuery = expenseListQuery.eq("created_by", session.userId);
+    expenseSummaryQuery = expenseSummaryQuery.eq("created_by", session.userId);
+  }
 
   if (from) {
     expenseListQuery = expenseListQuery.gte("expense_at", from);
@@ -116,6 +125,10 @@ export async function GET(request: Request) {
 
   const incomeTotalCount = incomeListRes.count ?? 0;
   const expenseTotalCount = expenseListRes.count ?? 0;
+  const [incomeItems, expenseItems] = await Promise.all([
+    attachEntryAuditNames(incomeListRes.data ?? []),
+    attachEntryAuditNames(expenseListRes.data ?? []),
+  ]);
 
   return NextResponse.json({
     summary: {
@@ -128,14 +141,14 @@ export async function GET(request: Request) {
       expenseByMode,
     },
     income: {
-      items: incomeListRes.data ?? [],
+      items: incomeItems,
       total: incomeTotalCount,
       page: incomePage,
       perPage,
       totalPages: Math.max(1, Math.ceil(incomeTotalCount / perPage)),
     },
     expenses: {
-      items: expenseListRes.data ?? [],
+      items: expenseItems,
       total: expenseTotalCount,
       page: expensePage,
       perPage,

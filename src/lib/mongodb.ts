@@ -23,7 +23,11 @@ export async function getDb() {
       globalMongo.__mongoDb.collection("sessions").createIndex({ token_hash: 1 }, { unique: true }),
       globalMongo.__mongoDb.collection("sessions").createIndex({ expires_at: 1 }, { expireAfterSeconds: 0 }),
       globalMongo.__mongoDb.collection("donations").createIndex({ donated_at: -1, created_at: -1 }),
+      globalMongo.__mongoDb.collection("donations").createIndex({ created_by: 1, donated_at: -1, created_at: -1 }),
+      globalMongo.__mongoDb.collection("donations").createIndex({ folder_id: 1, created_by: 1, donated_at: -1 }),
       globalMongo.__mongoDb.collection("expenses").createIndex({ expense_at: -1, created_at: -1 }),
+      globalMongo.__mongoDb.collection("expenses").createIndex({ created_by: 1, expense_at: -1, created_at: -1 }),
+      globalMongo.__mongoDb.collection("expenses").createIndex({ folder_id: 1, created_by: 1, expense_at: -1 }),
     ]).then(() => undefined);
   }
   await globalMongo.__mongoReady;
@@ -110,4 +114,17 @@ function userView(user: Document): Row { return { id: user.id, phone: `+91${user
 
 export async function recordAuditLog(params: { actorId: string; action: string; targetUserId?: string; details?: Row }) {
   const db = await getDb(); await db.collection("auditLogs").insertOne({ id: crypto.randomUUID(), actor_id: params.actorId, action: params.action, target_user_id: params.targetUserId ?? null, details: params.details ?? {}, created_at: new Date().toISOString() });
+}
+
+export async function attachEntryAuditNames<T extends Row>(entries: T[]): Promise<(T & { created_by_name: string; updated_by_name: string | null })[]> {
+  if (!entries.length) return [];
+  const ids = [...new Set(entries.flatMap((entry) => [entry.created_by, entry.updated_by]).filter((id): id is string => typeof id === "string" && Boolean(id)))];
+  const db = await getDb();
+  const users = ids.length ? await db.collection("users").find({ id: { $in: ids } }, { projection: { id: 1, username: 1, mobile: 1 } }).toArray() : [];
+  const nameById = new Map(users.map((user) => [user.id, user.username || user.mobile || "Unknown"]));
+  return entries.map((entry) => ({
+    ...entry,
+    created_by_name: typeof entry.created_by_name === "string" && entry.created_by_name ? entry.created_by_name : typeof entry.created_by === "string" ? nameById.get(entry.created_by) ?? "Unknown" : "Unknown",
+    updated_by_name: typeof entry.updated_by !== "string" ? null : typeof entry.updated_by_name === "string" && entry.updated_by_name ? entry.updated_by_name : nameById.get(entry.updated_by) ?? "Unknown",
+  }));
 }

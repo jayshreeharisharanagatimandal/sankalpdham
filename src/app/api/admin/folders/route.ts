@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { hasAdminPermission } from "@/lib/auth/admin";
+import { canViewAllEntries } from "@/lib/auth/entry-scope";
 import { createDatabaseClient, recordAuditLog } from "@/lib/mongodb";
 
 export async function GET() {
@@ -7,10 +8,16 @@ export async function GET() {
   if (!session) return NextResponse.json({ error: "Forbidden." }, { status: 403 });
 
   const admin = createDatabaseClient();
+  let donationsQuery = admin.from("donations").select("folder_id, amount").not("folder_id", "is", null);
+  let expensesQuery = admin.from("expenses").select("folder_id, amount").not("folder_id", "is", null);
+  if (!session.permissions.includes("donations.view")) donationsQuery = donationsQuery.eq("created_by", "__no_permission__");
+  else if (!canViewAllEntries(session, "donations")) donationsQuery = donationsQuery.eq("created_by", session.userId);
+  if (!session.permissions.includes("expenses.view")) expensesQuery = expensesQuery.eq("created_by", "__no_permission__");
+  else if (!canViewAllEntries(session, "expenses")) expensesQuery = expensesQuery.eq("created_by", session.userId);
   const [foldersRes, donationsRes, expensesRes] = await Promise.all([
     admin.from("folders").select("*").order("created_at", { ascending: false }),
-    admin.from("donations").select("folder_id, amount").not("folder_id", "is", null),
-    admin.from("expenses").select("folder_id, amount").not("folder_id", "is", null),
+    donationsQuery,
+    expensesQuery,
   ]);
 
   if (foldersRes.error) {

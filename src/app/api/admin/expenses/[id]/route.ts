@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { hasAdminPermission } from "@/lib/auth/admin";
+import { canViewAllEntries } from "@/lib/auth/entry-scope";
 import { deleteFromCloudinary } from "@/lib/cloudinary";
-import { createDatabaseClient, recordAuditLog } from "@/lib/mongodb";
+import { attachEntryAuditNames, createDatabaseClient, recordAuditLog } from "@/lib/mongodb";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -50,21 +51,27 @@ export async function PATCH(
   const nextProofUrl = typeof proof_url === "string" && proof_url ? proof_url : null;
 
   const admin = createDatabaseClient();
-  const { data: existing } = await admin.from("expenses").select("proof_path").eq("id", id).maybeSingle();
+  let existingQuery = admin.from("expenses").select("proof_path, created_by").eq("id", id);
+  if (!canViewAllEntries(session, "expenses")) existingQuery = existingQuery.eq("created_by", session.userId);
+  const { data: existing } = await existingQuery.maybeSingle();
+  if (!existing) return NextResponse.json({ error: "Expense not found." }, { status: 404 });
 
-  const { data, error } = await admin
+  const updates = {
+    description: description.trim(),
+    amount,
+    mode: typeof mode === "string" && mode ? mode : "offline",
+    proof_path: nextProofPath,
+    proof_url: nextProofUrl,
+    expense_at: typeof expense_at === "string" && expense_at ? expense_at : new Date().toISOString().slice(0, 10),
+    updated_by: session.userId,
+    updated_by_name: session.userName || session.mobile,
+  };
+  let updateQuery = admin
     .from("expenses")
-    .update({
-      description: description.trim(),
-      amount,
-      mode: typeof mode === "string" && mode ? mode : "offline",
-      proof_path: nextProofPath,
-      proof_url: nextProofUrl,
-      expense_at: typeof expense_at === "string" && expense_at ? expense_at : new Date().toISOString().slice(0, 10),
-    })
-    .eq("id", id)
-    .select()
-    .single();
+    .update(updates)
+    .eq("id", id);
+  if (!canViewAllEntries(session, "expenses")) updateQuery = updateQuery.eq("created_by", session.userId);
+  const { data, error } = await updateQuery.select().single();
 
   if (error || !data) {
     return NextResponse.json({ error: "Failed to update expense." }, { status: 500 });
@@ -80,7 +87,8 @@ export async function PATCH(
     details: { id: data.id, description: data.description, amount: data.amount },
   });
 
-  return NextResponse.json({ ok: true, expense: data });
+  const [expense] = await attachEntryAuditNames([data]);
+  return NextResponse.json({ ok: true, expense });
 }
 
 export async function DELETE(
@@ -95,10 +103,15 @@ export async function DELETE(
 
   const admin = createDatabaseClient();
 
-  const { data: row } = await admin.from("expenses").select("proof_path").eq("id", id).maybeSingle();
+  let existingQuery = admin.from("expenses").select("proof_path, created_by").eq("id", id);
+  if (!canViewAllEntries(session, "expenses")) existingQuery = existingQuery.eq("created_by", session.userId);
+  const { data: row } = await existingQuery.maybeSingle();
+  if (!row) return NextResponse.json({ error: "Expense not found." }, { status: 404 });
   await cleanupProof(row?.proof_path ?? null);
 
-  const { error } = await admin.from("expenses").delete().eq("id", id);
+  let deleteQuery = admin.from("expenses").delete().eq("id", id);
+  if (!canViewAllEntries(session, "expenses")) deleteQuery = deleteQuery.eq("created_by", session.userId);
+  const { error } = await deleteQuery;
   if (error) return NextResponse.json({ error: "Failed to delete expense." }, { status: 500 });
 
   await recordAuditLog({ actorId: session.userId, action: "expense.deleted", details: { id } });

@@ -11,6 +11,8 @@ Admin application for donations, expenses, folders, users, and roles. MongoDB At
 
 The seed script creates or updates the fixed Super Admin account for mobile `9909520532`. The Super Admin receives every permission in the database, including permissions added later. Set `ADMIN_PASSWORD` to the password to seed.
 
+Donation and expense permissions are scoped by default: `donations.view` and `expenses.view` show a user only records they created. `donations.view_all` and `expenses.view_all` allow a leader to see every matching entry and its contributor. The seed creates `Donation Entry`, `Expense Entry`, `Data Entry`, and read-only `Team Leader` roles. Entry details show the creator/time and latest editor/time.
+
 ## Vercel environment variables
 
 Add `MONGODB_URI`, `MONGODB_DB`, `ADMIN_MOBILE`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`, and the three `CLOUDINARY_*` variables from `.env.example`. Add `NEXT_PUBLIC_SITE_URL` for your deployed URL. Keep database credentials and admin password server-only; never prefix them with `NEXT_PUBLIC_`.

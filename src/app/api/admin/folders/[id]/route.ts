@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { hasAdminPermission } from "@/lib/auth/admin";
+import { canViewAllEntries } from "@/lib/auth/entry-scope";
+import { attachEntryAuditNames } from "@/lib/mongodb";
 import { createDatabaseClient, recordAuditLog } from "@/lib/mongodb";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -15,20 +17,26 @@ export async function GET(
   if (!UUID_RE.test(id)) return NextResponse.json({ error: "Invalid id." }, { status: 400 });
 
   const admin = createDatabaseClient();
-  const [folderRes, donationsRes, expensesRes] = await Promise.all([
-    admin.from("folders").select("*").eq("id", id).maybeSingle(),
-    admin
+  let donationsQuery = admin
       .from("donations")
       .select("*")
       .eq("folder_id", id)
       .order("donated_at", { ascending: false })
-      .order("created_at", { ascending: false }),
-    admin
+      .order("created_at", { ascending: false });
+  let expensesQuery = admin
       .from("expenses")
       .select("*")
       .eq("folder_id", id)
       .order("expense_at", { ascending: false })
-      .order("created_at", { ascending: false }),
+      .order("created_at", { ascending: false });
+  if (!session.permissions.includes("donations.view")) donationsQuery = donationsQuery.eq("created_by", "__no_permission__");
+  else if (!canViewAllEntries(session, "donations")) donationsQuery = donationsQuery.eq("created_by", session.userId);
+  if (!session.permissions.includes("expenses.view")) expensesQuery = expensesQuery.eq("created_by", "__no_permission__");
+  else if (!canViewAllEntries(session, "expenses")) expensesQuery = expensesQuery.eq("created_by", session.userId);
+  const [folderRes, donationsRes, expensesRes] = await Promise.all([
+    admin.from("folders").select("*").eq("id", id).maybeSingle(),
+    donationsQuery,
+    expensesQuery,
   ]);
 
   if (folderRes.error) {
@@ -38,8 +46,10 @@ export async function GET(
     return NextResponse.json({ error: "Folder not found." }, { status: 404 });
   }
 
-  const donations = donationsRes.data ?? [];
-  const expenses = expensesRes.data ?? [];
+  const [donations, expenses] = await Promise.all([
+    attachEntryAuditNames(donationsRes.data ?? []),
+    attachEntryAuditNames(expensesRes.data ?? []),
+  ]);
   const totalIncome = donations.reduce((s: number, d: import("@/lib/mongodb").MongoRow) => s + (Number(d.amount) || 0), 0);
   const totalExpense = expenses.reduce((s: number, x: import("@/lib/mongodb").MongoRow) => s + (Number(x.amount) || 0), 0);
 

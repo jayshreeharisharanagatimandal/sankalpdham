@@ -29,6 +29,11 @@ export type Donation = {
   notes: string | null;
   donated_at: string;
   created_at: string;
+  created_by?: string | null;
+  created_by_name?: string;
+  updated_by?: string | null;
+  updated_by_name?: string | null;
+  updated_at?: string | null;
 };
 
 /**
@@ -104,7 +109,6 @@ function DonationFields({
   const [receiptNo, setReceiptNo] = useState(editing?.receipt_no ?? "");
   const [notes, setNotes] = useState(editing?.notes ?? "");
   const [donatedAt, setDonatedAt] = useState(editing ? editing.donated_at.slice(0, 10) : localISO());
-  const [showMore, setShowMore] = useState(Boolean(editing?.receipt_no || editing?.notes));
   const [errors, setErrors] = useState<DonationErrors>({});
   const [formError, setFormError] = useState("");
   const formRef = useRef<HTMLFormElement | null>(null);
@@ -135,7 +139,6 @@ function DonationFields({
     const found = validate();
     setErrors(found);
     if (Object.keys(found).length) {
-      if (found.receipt || found.notes) setShowMore(true);
       requestAnimationFrame(() => focusFirstError(formRef.current));
       return;
     }
@@ -204,34 +207,26 @@ function DonationFields({
         <DatePicker onChange={edit("date", setDonatedAt)} value={donatedAt} />
       </Field>
 
-      {showMore ? (
-        <>
-          <Field error={errors.receipt} hint={t("optional")} label={t("receiptNumber")}>
-            <input
-              aria-invalid={Boolean(errors.receipt) || undefined}
-              className="s-input"
-              maxLength={60}
-              onChange={(e) => edit("receipt", setReceiptNo)(e.target.value)}
-              placeholder={t("receiptPlaceholder")}
-              value={receiptNo}
-            />
-          </Field>
-          <Field error={errors.notes} hint={t("optional")} label={t("note")}>
-            <input
-              aria-invalid={Boolean(errors.notes) || undefined}
-              className="s-input"
-              maxLength={520}
-              onChange={(e) => edit("notes", setNotes)(e.target.value)}
-              placeholder={t("notePlaceholder")}
-              value={notes}
-            />
-          </Field>
-        </>
-      ) : (
-        <button className="s-link-btn" onClick={() => setShowMore(true)} type="button">
-          {t("addReceiptNote")}
-        </button>
-      )}
+      <Field error={errors.receipt} hint={t("optional")} label={t("receiptNumber")}>
+        <input
+          aria-invalid={Boolean(errors.receipt) || undefined}
+          className="s-input"
+          maxLength={60}
+          onChange={(e) => edit("receipt", setReceiptNo)(e.target.value)}
+          placeholder={t("receiptPlaceholder")}
+          value={receiptNo}
+        />
+      </Field>
+      <Field error={errors.notes} hint={t("optional")} label={t("note")}>
+        <input
+          aria-invalid={Boolean(errors.notes) || undefined}
+          className="s-input"
+          maxLength={520}
+          onChange={(e) => edit("notes", setNotes)(e.target.value)}
+          placeholder={t("notePlaceholder")}
+          value={notes}
+        />
+      </Field>
     </form>
   );
 }

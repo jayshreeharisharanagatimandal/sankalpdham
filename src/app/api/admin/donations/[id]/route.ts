@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { hasAdminPermission } from "@/lib/auth/admin";
-import { createDatabaseClient, recordAuditLog } from "@/lib/mongodb";
+import { canViewAllEntries } from "@/lib/auth/entry-scope";
+import { attachEntryAuditNames, createDatabaseClient, recordAuditLog } from "@/lib/mongodb";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -39,19 +40,26 @@ export async function PATCH(
   }
 
   const admin = createDatabaseClient();
-  const { data, error } = await admin
+  let existingQuery = admin.from("donations").select("id").eq("id", id);
+  if (!canViewAllEntries(session, "donations")) existingQuery = existingQuery.eq("created_by", session.userId);
+  const { data: existing } = await existingQuery.maybeSingle();
+  if (!existing) return NextResponse.json({ error: "Donation not found." }, { status: 404 });
+  const updates = {
+    donor_name: donor_name.trim(),
+    amount,
+    mode: typeof mode === "string" && mode ? mode : "offline",
+    receipt_no: typeof receipt_no === "string" && receipt_no.trim() ? receipt_no.trim() : null,
+    notes: typeof notes === "string" && notes.trim() ? notes.trim() : null,
+    donated_at: typeof donated_at === "string" && donated_at ? donated_at : new Date().toISOString().slice(0, 10),
+    updated_by: session.userId,
+    updated_by_name: session.userName || session.mobile,
+  };
+  let updateQuery = admin
     .from("donations")
-    .update({
-      donor_name: donor_name.trim(),
-      amount,
-      mode: typeof mode === "string" && mode ? mode : "offline",
-      receipt_no: typeof receipt_no === "string" && receipt_no.trim() ? receipt_no.trim() : null,
-      notes: typeof notes === "string" && notes.trim() ? notes.trim() : null,
-      donated_at: typeof donated_at === "string" && donated_at ? donated_at : new Date().toISOString().slice(0, 10),
-    })
-    .eq("id", id)
-    .select()
-    .single();
+    .update(updates)
+    .eq("id", id);
+  if (!canViewAllEntries(session, "donations")) updateQuery = updateQuery.eq("created_by", session.userId);
+  const { data, error } = await updateQuery.select().single();
 
   if (error || !data) {
     return NextResponse.json({ error: "Failed to update donation." }, { status: 500 });
@@ -63,7 +71,8 @@ export async function PATCH(
     details: { id: data.id, donor_name: data.donor_name, amount: data.amount },
   });
 
-  return NextResponse.json({ ok: true, donation: data });
+  const [donation] = await attachEntryAuditNames([data]);
+  return NextResponse.json({ ok: true, donation });
 }
 
 export async function DELETE(
@@ -77,7 +86,13 @@ export async function DELETE(
   if (!UUID_RE.test(id)) return NextResponse.json({ error: "Invalid id." }, { status: 400 });
 
   const admin = createDatabaseClient();
-  const { error } = await admin.from("donations").delete().eq("id", id);
+  let existingQuery = admin.from("donations").select("id").eq("id", id);
+  if (!canViewAllEntries(session, "donations")) existingQuery = existingQuery.eq("created_by", session.userId);
+  const { data: existing } = await existingQuery.maybeSingle();
+  if (!existing) return NextResponse.json({ error: "Donation not found." }, { status: 404 });
+  let deleteQuery = admin.from("donations").delete().eq("id", id);
+  if (!canViewAllEntries(session, "donations")) deleteQuery = deleteQuery.eq("created_by", session.userId);
+  const { error } = await deleteQuery;
   if (error) return NextResponse.json({ error: "Failed to delete donation." }, { status: 500 });
 
   await recordAuditLog({ actorId: session.userId, action: "donation.deleted", details: { id } });

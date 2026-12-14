@@ -31,6 +31,9 @@ export async function getAdminSession(): Promise<AdminSession | null> {
   const assignment = await db.collection("userRoles").findOne({ user_id: user.id }); if (!assignment) return null;
   const role = await db.collection("roles").findOne({ code: assignment.role_code }); if (!role) return null;
   const links = await db.collection("rolePermissions").find({ role_code: assignment.role_code }).toArray();
-  return { userId: user.id, userName: user.username || "", mobile, role: role.code, roleName: role.name, permissions: links.map((link) => link.permission_code) };
+  const permissions = new Set<string>(links.map((link) => link.permission_code));
+  if (permissions.has("donations.view_all")) permissions.add("donations.view");
+  if (permissions.has("expenses.view_all")) permissions.add("expenses.view");
+  return { userId: user.id, userName: user.username || "", mobile, role: role.code, roleName: role.name, permissions: [...permissions] };
 }
 export async function hasAdminPermission(permission: string) { const session = await getAdminSession(); return session?.permissions.includes(permission) ? session : null; }

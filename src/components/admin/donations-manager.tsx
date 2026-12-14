@@ -13,6 +13,7 @@ import {
   Sheet,
   Skeleton,
   formatMoney,
+  formatTimestamp,
   groupByDay,
   uniqueRecent,
   useFmt,
@@ -39,7 +40,7 @@ export function DonationsManager({ canWrite, startAdding = false }: { canWrite: 
   const [confirmDelete, setConfirmDelete] = useState<Donation | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [toast, showToast] = useToast();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const fmt = useFmt();
 
   // After saving: refresh this list and anything else showing money (Home, Reports).
@@ -146,7 +147,7 @@ export function DonationsManager({ canWrite, startAdding = false }: { canWrite: 
                   key={d.id}
                   kind="in"
                   onClick={() => setViewing(d)}
-                  subtitle={[fmt.mode(d.mode), d.receipt_no && t("receiptShort", { no: d.receipt_no })].filter(Boolean).join(" · ")}
+                  subtitle={[fmt.mode(d.mode), d.receipt_no && t("receiptShort", { no: d.receipt_no }), d.created_by_name].filter(Boolean).join(" · ")}
                   title={d.donor_name}
                 />
               ))}
@@ -190,6 +191,10 @@ export function DonationsManager({ canWrite, startAdding = false }: { canWrite: 
               <DetailRow label={t("paidBy")}>{fmt.mode(viewing.mode)}</DetailRow>
               <DetailRow label={t("receiptNo")}>{viewing.receipt_no ?? "—"}</DetailRow>
               <DetailRow label={t("note")}>{viewing.notes ?? "—"}</DetailRow>
+              <DetailRow label={t("createdBy")}>{viewing.created_by_name || t("unknownUser")}</DetailRow>
+              <DetailRow label={t("createdAt")}>{formatTimestamp(viewing.created_at, locale)}</DetailRow>
+              {viewing.updated_by ? <DetailRow label={t("editedBy")}>{viewing.updated_by_name || t("unknownUser")}</DetailRow> : null}
+              {viewing.updated_by ? <DetailRow label={t("editedAt")}>{formatTimestamp(viewing.updated_at, locale)}</DetailRow> : null}
             </div>
           </div>
         )}

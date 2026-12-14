@@ -16,8 +16,8 @@ const salt = randomBytes(16).toString("hex");
 const passwordHash = `${salt}:${(await scrypt(password, salt, 64)).toString("hex")}`;
 const permissions = [
   ["dashboard.view", "Open the admin app."], ["folders.manage", "Manage folders."],
-  ["donations.view", "View donations."], ["donations.write", "Manage donations."],
-  ["expenses.view", "View expenses."], ["expenses.write", "Manage expenses."],
+  ["donations.view", "View your donations."], ["donations.view_all", "View all donations and their contributors."], ["donations.write", "Add, edit, and delete your donations."],
+  ["expenses.view", "View your expenses."], ["expenses.view_all", "View all expenses and their contributors."], ["expenses.write", "Add, edit, and delete your expenses."],
   ["analytics.view", "View reports."], ["users.read", "View users."],
   ["users.manage", "Manage users."], ["roles.manage", "Manage roles and permissions."],
   ["audit.read", "View activity logs."], ["settings.manage", "Manage settings."],
@@ -38,13 +38,20 @@ try {
   const roles = [
     { code: "super_admin", name: "Super Admin", description: "All permissions, including permissions added later." },
     { code: "admin", name: "Admin", description: "Manage day-to-day administration." },
+    { code: "team_leader", name: "Team Leader", description: "View all donations and expenses, including who recorded them." },
+    { code: "donation_entry", name: "Donation Entry", description: "Add donations and view only donations recorded by this user." },
+    { code: "expense_entry", name: "Expense Entry", description: "Add expenses and view only expenses recorded by this user." },
     { code: "data_entry", name: "Data Entry", description: "Enter donation and expense records." },
   ];
   await db.collection("roles").bulkWrite(roles.map((role) => ({ updateOne: { filter: { code: role.code }, update: { $set: role }, upsert: true } })));
-  const adminCodes = ["dashboard.view", "folders.manage", "donations.view", "donations.write", "expenses.view", "expenses.write", "analytics.view", "users.read"];
+  const adminCodes = ["dashboard.view", "folders.manage", "donations.view", "donations.view_all", "donations.write", "expenses.view", "expenses.view_all", "expenses.write", "analytics.view", "users.read"];
+  const leaderCodes = ["dashboard.view", "donations.view", "donations.view_all", "expenses.view", "expenses.view_all", "analytics.view"];
+  const donationEntryCodes = ["dashboard.view", "donations.view", "donations.write"];
+  const expenseEntryCodes = ["dashboard.view", "expenses.view", "expenses.write"];
   const entryCodes = ["dashboard.view", "donations.view", "donations.write", "expenses.view", "expenses.write", "data_entry.view", "data_entry.write"];
-  const pairs = [...permissions.map((p) => ["super_admin", p.code]), ...adminCodes.map((c) => ["admin", c]), ...entryCodes.map((c) => ["data_entry", c])];
-  await db.collection("rolePermissions").bulkWrite(pairs.map(([role_code, permission_code]) => ({ updateOne: { filter: { role_code, permission_code }, update: { $setOnInsert: { role_code, permission_code } }, upsert: true } })), { ordered: false });
+  const pairs = [...permissions.map((p) => ["super_admin", p.code]), ...adminCodes.map((c) => ["admin", c]), ...leaderCodes.map((c) => ["team_leader", c]), ...donationEntryCodes.map((c) => ["donation_entry", c]), ...expenseEntryCodes.map((c) => ["expense_entry", c]), ...entryCodes.map((c) => ["data_entry", c])];
+  await db.collection("rolePermissions").deleteMany({ role_code: { $in: roles.map((role) => role.code) } });
+  await db.collection("rolePermissions").insertMany(pairs.map(([role_code, permission_code]) => ({ role_code, permission_code })));
   const existingUser = await db.collection("users").findOne({ mobile });
   const userId = existingUser?.id || randomUUID();
   await db.collection("users").updateOne({ mobile }, { $set: { id: userId, mobile, username, password_hash: passwordHash, active: true, updated_at: now }, $setOnInsert: { created_at: now, contact_email: process.env.ADMIN_CONTACT_EMAIL?.trim() || "", last_sign_in_at: null } }, { upsert: true });

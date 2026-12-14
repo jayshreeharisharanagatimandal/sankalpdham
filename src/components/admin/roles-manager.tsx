@@ -27,7 +27,7 @@ type AuditItem = {
   targetName: string | null; details: Record<string, unknown>; createdAt: string;
 };
 
-const PROTECTED_SUPER = new Set(["dashboard.view", "users.read", "users.manage", "roles.manage"]);
+const PROTECTED_SUPER = new Set(["dashboard.view", "users.read", "users.manage", "roles.manage", "donations.view_all", "expenses.view_all"]);
 const CORE_PERMISSIONS = new Set([
   "dashboard.view", "users.read", "users.manage", "roles.manage",
   "audit.read", "settings.manage", "data_entry.view", "data_entry.write",

@@ -13,6 +13,7 @@ import {
   Sheet,
   Skeleton,
   formatMoney,
+  formatTimestamp,
   groupByDay,
   uniqueRecent,
   useFmt,
@@ -39,7 +40,7 @@ export function ExpensesManager({ canWrite, startAdding = false }: { canWrite: b
   const [confirmDelete, setConfirmDelete] = useState<Expense | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [toast, showToast] = useToast();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const fmt = useFmt();
 
   // After saving: refresh this list and anything else showing money (Home, Reports).
@@ -146,7 +147,7 @@ export function ExpensesManager({ canWrite, startAdding = false }: { canWrite: b
                   key={x.id}
                   kind="out"
                   onClick={() => setViewing(x)}
-                  subtitle={[fmt.mode(x.mode), x.proof_url && t("billAttached")].filter(Boolean).join(" · ")}
+                  subtitle={[fmt.mode(x.mode), x.proof_url && t("billAttached"), x.created_by_name].filter(Boolean).join(" · ")}
                   title={x.description}
                 />
               ))}
@@ -188,6 +189,10 @@ export function ExpensesManager({ canWrite, startAdding = false }: { canWrite: b
             <div className="s-details">
               <DetailRow label={t("date")}>{fmt.day(viewing.expense_at)}</DetailRow>
               <DetailRow label={t("paidBy")}>{fmt.mode(viewing.mode)}</DetailRow>
+              <DetailRow label={t("createdBy")}>{viewing.created_by_name || t("unknownUser")}</DetailRow>
+              <DetailRow label={t("createdAt")}>{formatTimestamp(viewing.created_at, locale)}</DetailRow>
+              {viewing.updated_by ? <DetailRow label={t("editedBy")}>{viewing.updated_by_name || t("unknownUser")}</DetailRow> : null}
+              {viewing.updated_by ? <DetailRow label={t("editedAt")}>{formatTimestamp(viewing.updated_at, locale)}</DetailRow> : null}
             </div>
             {viewing.proof_url ? (
               isPdfPath(viewing.proof_path) ? (

@@ -18,6 +18,7 @@ import {
   Skeleton,
   focusFirstError,
   formatMoney,
+  formatTimestamp,
   uniqueRecent,
   useFmt,
   useToast,
@@ -65,7 +66,7 @@ export function FolderDetail({
   };
 }) {
   const router = useRouter();
-  const { t, lang } = useI18n();
+  const { t, lang, locale } = useI18n();
   const fmt = useFmt();
   const [toast, showToast] = useToast();
 
@@ -383,7 +384,7 @@ export function FolderDetail({
                 key={`${r.kind}-${r.id}`}
                 kind={r.kind}
                 onClick={() => setViewing(r)}
-                subtitle={`${fmt.day(r.date)} · ${fmt.mode(r.mode)}`}
+                subtitle={[fmt.day(r.date), fmt.mode(r.mode), r.raw.created_by_name].filter(Boolean).join(" · ")}
                 title={r.title}
               />
             ))}
@@ -403,6 +404,10 @@ export function FolderDetail({
               </DetailRow>
               <DetailRow label={t("date")}>{fmt.day(viewing.date)}</DetailRow>
               <DetailRow label={t("howPaid")}>{fmt.mode(viewing.mode)}</DetailRow>
+              <DetailRow label={t("createdBy")}>{viewing.raw.created_by_name || t("unknownUser")}</DetailRow>
+              <DetailRow label={t("createdAt")}>{formatTimestamp(viewing.raw.created_at, locale)}</DetailRow>
+              {viewing.raw.updated_by ? <DetailRow label={t("editedBy")}>{viewing.raw.updated_by_name || t("unknownUser")}</DetailRow> : null}
+              {viewing.raw.updated_by ? <DetailRow label={t("editedAt")}>{formatTimestamp(viewing.raw.updated_at, locale)}</DetailRow> : null}
               {viewing.kind === "in" && viewing.raw.receipt_no && (
                 <DetailRow label={t("receiptNo")}>{viewing.raw.receipt_no}</DetailRow>
               )}
