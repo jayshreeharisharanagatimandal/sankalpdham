@@ -2,8 +2,6 @@ import { NextResponse } from "next/server";
 import { hasAdminPermission } from "@/lib/auth/admin";
 import { uploadToCloudinary } from "@/lib/cloudinary";
 
-export const runtime = "nodejs";
-
 export async function POST(request: Request) {
   const session = await hasAdminPermission("expenses.write");
   if (!session) return NextResponse.json({ error: "Forbidden." }, { status: 403 });
