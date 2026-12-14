@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
 import { hasAdminPermission } from "@/lib/auth/admin";
-import { createAdminClient, recordAuditLog } from "@/lib/supabase/admin";
+import { createDatabaseClient, recordAuditLog } from "@/lib/mongodb";
 
 export async function GET() {
   const session = await hasAdminPermission("dashboard.view");
   if (!session) return NextResponse.json({ error: "Forbidden." }, { status: 403 });
 
-  const admin = createAdminClient();
+  const admin = createDatabaseClient();
   const [foldersRes, donationsRes, expensesRes] = await Promise.all([
     admin.from("folders").select("*").order("created_at", { ascending: false }),
     admin.from("donations").select("folder_id, amount").not("folder_id", "is", null),
@@ -35,7 +35,7 @@ export async function GET() {
     expenseByFolder.set(row.folder_id, prev);
   }
 
-  const folders = (foldersRes.data ?? []).map((f) => {
+  const folders = (foldersRes.data ?? []).map((f: import("@/lib/mongodb").MongoRow) => {
     const inc = incomeByFolder.get(f.id) ?? { total: 0, count: 0 };
     const exp = expenseByFolder.get(f.id) ?? { total: 0, count: 0 };
     return {
@@ -77,7 +77,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Enter at least one folder name." }, { status: 400 });
   }
 
-  const admin = createAdminClient();
+  const admin = createDatabaseClient();
   const { data, error } = await admin
     .from("folders")
     .insert({

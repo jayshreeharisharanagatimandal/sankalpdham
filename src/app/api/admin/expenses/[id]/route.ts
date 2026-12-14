@@ -1,16 +1,14 @@
 import { NextResponse } from "next/server";
 import { hasAdminPermission } from "@/lib/auth/admin";
 import { deleteFromCloudinary } from "@/lib/cloudinary";
-import { createAdminClient, recordAuditLog } from "@/lib/supabase/admin";
+import { createDatabaseClient, recordAuditLog } from "@/lib/mongodb";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-async function cleanupProof(admin: ReturnType<typeof createAdminClient>, path: string | null) {
+async function cleanupProof(path: string | null) {
   if (!path) return;
   if (path.startsWith("cloudinary:")) {
     await deleteFromCloudinary(path).catch(() => undefined);
-  } else {
-    await admin.storage.from("expense-proofs").remove([path]);
   }
 }
 
@@ -51,7 +49,7 @@ export async function PATCH(
   const nextProofPath = typeof proof_path === "string" && proof_path ? proof_path : null;
   const nextProofUrl = typeof proof_url === "string" && proof_url ? proof_url : null;
 
-  const admin = createAdminClient();
+  const admin = createDatabaseClient();
   const { data: existing } = await admin.from("expenses").select("proof_path").eq("id", id).maybeSingle();
 
   const { data, error } = await admin
@@ -73,7 +71,7 @@ export async function PATCH(
   }
 
   if (existing?.proof_path && existing.proof_path !== nextProofPath) {
-    await cleanupProof(admin, existing.proof_path);
+    await cleanupProof(existing.proof_path);
   }
 
   await recordAuditLog({
@@ -95,10 +93,10 @@ export async function DELETE(
   const { id } = await context.params;
   if (!UUID_RE.test(id)) return NextResponse.json({ error: "Invalid id." }, { status: 400 });
 
-  const admin = createAdminClient();
+  const admin = createDatabaseClient();
 
   const { data: row } = await admin.from("expenses").select("proof_path").eq("id", id).maybeSingle();
-  await cleanupProof(admin, row?.proof_path ?? null);
+  await cleanupProof(row?.proof_path ?? null);
 
   const { error } = await admin.from("expenses").delete().eq("id", id);
   if (error) return NextResponse.json({ error: "Failed to delete expense." }, { status: 500 });

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { hasAdminPermission, clearAdminSessionCache } from "@/lib/auth/admin";
 import { extractDisplayMobile, isSuperAdminMobile, isSuperAdminPhone, mobileToAuthPhone, normalizeMobile } from "@/lib/auth/mobile";
-import { createAdminClient, recordAuditLog } from "@/lib/supabase/admin";
+import { createDatabaseClient, recordAuditLog } from "@/lib/mongodb";
 
 function isUserActive(bannedUntil?: string | null) {
   if (!bannedUntil) return true;
@@ -15,7 +15,7 @@ export async function GET() {
     return NextResponse.json({ error: "Forbidden." }, { status: 403 });
   }
 
-  const admin = createAdminClient();
+  const admin = createDatabaseClient();
   const [{ data: usersData, error: usersError }, { data: assignments, error: assignError }, { data: roles, error: rolesError }] =
     await Promise.all([
       admin.auth.admin.listUsers({ page: 1, perPage: 1000 }),
@@ -30,10 +30,10 @@ export async function GET() {
     );
   }
 
-  const roleNameByCode = new Map(roles.map((r) => [r.code, r.name]));
-  const roleByUserId = new Map(assignments.map((a) => [a.user_id, a.role_code]));
+  const roleNameByCode = new Map(roles.map((r: import("@/lib/mongodb").MongoRow) => [r.code, r.name]));
+  const roleByUserId = new Map(assignments.map((a: import("@/lib/mongodb").MongoRow) => [a.user_id, a.role_code]));
 
-  const users = usersData.users.map((u) => {
+  const users = usersData.users.map((u: import("@/lib/mongodb").MongoRow) => {
     const roleCode = isSuperAdminPhone(u.phone)
       ? "super_admin"
       : roleByUserId.get(u.id) ?? null;
@@ -115,7 +115,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const admin = createAdminClient();
+  const admin = createDatabaseClient();
   const { data: roleRow, error: roleError } = await admin
     .from("admin_roles")
     .select("code")

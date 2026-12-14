@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { hasAdminPermission } from "@/lib/auth/admin";
-import { createAdminClient, recordAuditLog } from "@/lib/supabase/admin";
+import { createDatabaseClient, recordAuditLog } from "@/lib/mongodb";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -38,7 +38,7 @@ export async function PATCH(
     );
   }
 
-  const admin = createAdminClient();
+  const admin = createDatabaseClient();
   const { data, error } = await admin
     .from("donations")
     .update({
@@ -76,7 +76,7 @@ export async function DELETE(
   const { id } = await context.params;
   if (!UUID_RE.test(id)) return NextResponse.json({ error: "Invalid id." }, { status: 400 });
 
-  const admin = createAdminClient();
+  const admin = createDatabaseClient();
   const { error } = await admin.from("donations").delete().eq("id", id);
   if (error) return NextResponse.json({ error: "Failed to delete donation." }, { status: 500 });
 

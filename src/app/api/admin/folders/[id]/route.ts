@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { hasAdminPermission } from "@/lib/auth/admin";
-import { createAdminClient, recordAuditLog } from "@/lib/supabase/admin";
+import { createDatabaseClient, recordAuditLog } from "@/lib/mongodb";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -14,7 +14,7 @@ export async function GET(
   const { id } = await context.params;
   if (!UUID_RE.test(id)) return NextResponse.json({ error: "Invalid id." }, { status: 400 });
 
-  const admin = createAdminClient();
+  const admin = createDatabaseClient();
   const [folderRes, donationsRes, expensesRes] = await Promise.all([
     admin.from("folders").select("*").eq("id", id).maybeSingle(),
     admin
@@ -40,8 +40,8 @@ export async function GET(
 
   const donations = donationsRes.data ?? [];
   const expenses = expensesRes.data ?? [];
-  const totalIncome = donations.reduce((s, d) => s + (Number(d.amount) || 0), 0);
-  const totalExpense = expenses.reduce((s, x) => s + (Number(x.amount) || 0), 0);
+  const totalIncome = donations.reduce((s: number, d: import("@/lib/mongodb").MongoRow) => s + (Number(d.amount) || 0), 0);
+  const totalExpense = expenses.reduce((s: number, x: import("@/lib/mongodb").MongoRow) => s + (Number(x.amount) || 0), 0);
 
   return NextResponse.json({
     folder: folderRes.data,
@@ -89,7 +89,7 @@ export async function PATCH(
     return NextResponse.json({ error: "Enter at least one folder name." }, { status: 400 });
   }
 
-  const admin = createAdminClient();
+  const admin = createDatabaseClient();
   const { data, error } = await admin
     .from("folders")
     .update({
@@ -126,7 +126,7 @@ export async function DELETE(
   const { id } = await context.params;
   if (!UUID_RE.test(id)) return NextResponse.json({ error: "Invalid id." }, { status: 400 });
 
-  const admin = createAdminClient();
+  const admin = createDatabaseClient();
   const { error } = await admin.from("folders").delete().eq("id", id);
   if (error) return NextResponse.json({ error: "Failed to delete folder." }, { status: 500 });
 

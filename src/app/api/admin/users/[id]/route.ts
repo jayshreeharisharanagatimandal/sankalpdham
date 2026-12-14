@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { hasAdminPermission, clearAdminSessionCache } from "@/lib/auth/admin";
 import { isSuperAdminPhone } from "@/lib/auth/mobile";
-import { createAdminClient, recordAuditLog } from "@/lib/supabase/admin";
+import { createDatabaseClient, recordAuditLog } from "@/lib/mongodb";
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -32,7 +32,7 @@ export async function PATCH(
   }
 
   const { roleCode, active, username } = body as Record<string, unknown>;
-  const admin = createAdminClient();
+  const admin = createDatabaseClient();
 
   const { data: currentRoles, error: currentRolesError } = await admin
     .from("admin_user_roles")
@@ -44,13 +44,13 @@ export async function PATCH(
   }
 
   const { data: targetUser, error: targetUserError } = await admin.auth.admin.getUserById(id);
-  if (targetUserError) {
+  if (targetUserError || !targetUser.user) {
     return NextResponse.json({ error: "Failed to inspect user account." }, { status: 500 });
   }
 
   const targetIsSuperAdmin =
     isSuperAdminPhone(targetUser.user.phone) ||
-    currentRoles.some((r) => r.role_code === "super_admin");
+    currentRoles.some((r: import("@/lib/mongodb").MongoRow) => r.role_code === "super_admin");
   if (targetIsSuperAdmin && session.role !== "super_admin") {
     return NextResponse.json(
       { error: "Only a Super Admin can modify a Super Admin account." },

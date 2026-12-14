@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { hasAdminPermission, clearAdminSessionCache } from "@/lib/auth/admin";
-import { createAdminClient, recordAuditLog } from "@/lib/supabase/admin";
+import { createDatabaseClient, recordAuditLog } from "@/lib/mongodb";
 
 const CORE_PERMISSIONS = new Set([
   "dashboard.view",
@@ -30,7 +30,7 @@ export async function DELETE(
     );
   }
 
-  const admin = createAdminClient();
+  const admin = createDatabaseClient();
   const { error } = await admin
     .from("admin_permissions")
     .delete()

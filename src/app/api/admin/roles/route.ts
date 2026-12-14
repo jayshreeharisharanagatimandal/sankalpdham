@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAdminSession, hasAdminPermission, clearAdminSessionCache } from "@/lib/auth/admin";
-import { createAdminClient, recordAuditLog } from "@/lib/supabase/admin";
+import { createDatabaseClient, recordAuditLog } from "@/lib/mongodb";
 
 const ROLE_CODE_RE = /^[a-z][a-z0-9_]{1,40}$/;
 
@@ -14,7 +14,7 @@ export async function GET() {
     return NextResponse.json({ error: "Forbidden." }, { status: 403 });
   }
 
-  const admin = createAdminClient();
+  const admin = createDatabaseClient();
   const [
     { data: roles, error: rolesError },
     { data: permissions, error: permsError },
@@ -47,7 +47,7 @@ export async function GET() {
   }
 
   return NextResponse.json({
-    roles: roles.map((r) => ({
+    roles: roles.map((r: import("@/lib/mongodb").MongoRow) => ({
       ...r,
       permissions: permsByRole.get(r.code) ?? [],
       userCount: userCountByRole.get(r.code) ?? 0,
@@ -100,7 +100,7 @@ export async function POST(request: Request) {
     ? [...new Set(permissions.filter((p): p is string => typeof p === "string"))]
     : [];
 
-  const admin = createAdminClient();
+  const admin = createDatabaseClient();
   const { data: existing } = await admin
     .from("admin_roles")
     .select("code")
@@ -132,10 +132,10 @@ export async function POST(request: Request) {
       .from("admin_permissions")
       .select("code")
       .in("code", initialPerms);
-    const validCodes = (validPerms ?? []).map((p) => p.code);
+    const validCodes = (validPerms ?? []).map((p: import("@/lib/mongodb").MongoRow) => p.code);
     if (validCodes.length > 0) {
       await admin.from("admin_role_permissions").insert(
-        validCodes.map((permission_code) => ({
+        validCodes.map((permission_code: string) => ({
           role_code: cleanCode,
           permission_code,
         })),

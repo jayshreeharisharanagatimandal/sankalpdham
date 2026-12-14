@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { hasAdminPermission } from "@/lib/auth/admin";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createDatabaseClient } from "@/lib/mongodb";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -23,7 +23,7 @@ export async function GET(request: Request) {
   const incomePage = Math.max(1, parseInt(searchParams.get("incomePage") ?? "1", 10) || 1);
   const expensePage = Math.max(1, parseInt(searchParams.get("expensePage") ?? "1", 10) || 1);
 
-  const admin = createAdminClient();
+  const admin = createDatabaseClient();
 
   /* ── Build Donations (Income) queries ── */
   let incomeListQuery = admin

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { hasAdminPermission } from "@/lib/auth/admin";
-import { createAdminClient, recordAuditLog } from "@/lib/supabase/admin";
+import { createDatabaseClient, recordAuditLog } from "@/lib/mongodb";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -24,7 +24,7 @@ export async function GET(request: Request) {
   // Characters that would break the search filter are dropped.
   const q = (searchParams.get("q") ?? "").replace(/[,()%*]/g, " ").trim().slice(0, 100);
 
-  const admin = createAdminClient();
+  const admin = createDatabaseClient();
   let list = admin
     .from("expenses")
     .select("*", { count: "exact" })
@@ -43,7 +43,7 @@ export async function GET(request: Request) {
   const [listRes, sumRes] = await Promise.all([list.range(start, start + perPage - 1), sums]);
   if (listRes.error || sumRes.error) return NextResponse.json({ error: "Failed to load expenses." }, { status: 500 });
 
-  const totalAmount = (sumRes.data ?? []).reduce((s, r) => s + (Number(r.amount) || 0), 0);
+  const totalAmount = (sumRes.data ?? []).reduce((s: number, r: import("@/lib/mongodb").MongoRow) => s + (Number(r.amount) || 0), 0);
   return NextResponse.json({ expenses: listRes.data, total: listRes.count ?? 0, totalAmount, page, perPage });
 }
 
@@ -73,7 +73,7 @@ export async function POST(request: Request) {
 
   const cleanFolderId = typeof folder_id === "string" && UUID_RE.test(folder_id) ? folder_id : null;
 
-  const admin = createAdminClient();
+  const admin = createDatabaseClient();
   const { data, error } = await admin.from("expenses").insert({
     description: description.trim(),
     amount,

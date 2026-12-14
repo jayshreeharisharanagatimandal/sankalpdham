@@ -1,150 +1,36 @@
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
-import { cache } from "react";
-import { DEMO_SESSION, isDemoMode } from "@/lib/demo";
-import { extractDisplayMobile, isSuperAdminPhone } from "@/lib/auth/mobile";
-import { SUPABASE_COOKIE_NAME } from "@/lib/supabase/config";
-import { createClient } from "@/lib/supabase/server";
+import { getDb } from "@/lib/mongodb";
+import { extractDisplayMobile, isSuperAdminMobile } from "@/lib/auth/mobile";
 
-export type AdminSession = {
-  userId: string;
-  userName: string;
-  mobile: string;
-  role: string;
-  roleName: string;
-  permissions: string[];
-};
+export type AdminSession = { userId: string; userName: string; mobile: string; role: string; roleName: string; permissions: string[] };
+export const SESSION_COOKIE = "sankalpdham_session";
+const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 
-type ServerSupabase = Awaited<ReturnType<typeof createClient>>;
-
-/**
- * Pass `client` when the caller has just signed in with it: the new session
- * lives on that client, and a fresh client would still see the old cookies.
- */
-export async function getAdminSession(client?: ServerSupabase): Promise<AdminSession | null> {
-  if (isDemoMode()) return DEMO_SESSION;
-  return client ? loadAdminSession(client) : getRequestAdminSession();
+export async function createLoginSession(userId: string) {
+  const token = randomBytes(32).toString("base64url"); const db = await getDb();
+  await db.collection("sessions").insertOne({ token_hash: hash(token), user_id: userId, expires_at: new Date(Date.now() + 30 * 86400000) });
+  const store = await cookies(); store.set(SESSION_COOKIE, token, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 30 * 86400 });
 }
-
-/*
- * Speed: checking a session costs several Supabase round trips. Remember the
- * answer for a short time per login cookie, so moving between pages is quick.
- * A new login/logout changes the cookie, so it never reuses a wrong answer.
- * Role or access changes call clearAdminSessionCache() to apply at once.
- */
-const SESSION_TTL_MS = 30_000;
-const sessionMemo = new Map<string, { at: number; session: AdminSession | null }>();
-
-export function clearAdminSessionCache() {
-  sessionMemo.clear();
+export async function destroyLoginSession() {
+  const store = await cookies(); const token = store.get(SESSION_COOKIE)?.value;
+  if (token) { const db = await getDb(); await db.collection("sessions").deleteOne({ token_hash: hash(token) }); }
+  store.delete(SESSION_COOKIE);
 }
-
-async function sessionCacheKey() {
-  const store = await cookies();
-  const token = store
-    .getAll()
-    .filter((c) => c.name.startsWith(SUPABASE_COOKIE_NAME))
-    .map((c) => c.value)
-    .join("|");
-  return token ? createHash("sha256").update(token).digest("base64url") : null;
-}
-
-/** Same answer for every call during one page load, and briefly across page loads. */
-const getRequestAdminSession = cache(async (): Promise<AdminSession | null> => {
-  const key = await sessionCacheKey();
-  if (!key) return null; // not signed in: no need to ask Supabase
-
-  const hit = sessionMemo.get(key);
-  if (hit && Date.now() - hit.at < SESSION_TTL_MS) return hit.session;
-
-  const session = await loadAdminSession(await createClient());
-  if (sessionMemo.size > 500) sessionMemo.clear();
-  sessionMemo.set(key, { at: Date.now(), session });
-  return session;
-});
-
-async function loadAdminSession(supabase: ServerSupabase): Promise<AdminSession | null> {
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
-
-  if (userError?.name === "AuthSessionMissingError") return null;
-  if (userError) throw userError;
-  if (!user) return null;
-
-  if ("banned_until" in user && user.banned_until) {
-    const bannedUntil = new Date(user.banned_until).getTime();
-    if (Number.isFinite(bannedUntil) && bannedUntil > Date.now()) {
-      return null;
-    }
+export function clearAdminSessionCache() {}
+export async function getAdminSession(): Promise<AdminSession | null> {
+  const token = (await cookies()).get(SESSION_COOKIE)?.value; if (!token) return null;
+  const db = await getDb(); const login = await db.collection("sessions").findOne({ token_hash: hash(token), expires_at: { $gt: new Date() } });
+  if (!login) return null;
+  const user = await db.collection("users").findOne({ id: login.user_id, active: { $ne: false } }); if (!user) return null;
+  const mobile = extractDisplayMobile({ phone: user.mobile });
+  if (isSuperAdminMobile(mobile)) {
+    const permissions = await db.collection("permissions").find({}, { projection: { code: 1 } }).toArray();
+    return { userId: user.id, userName: user.username || "Super Admin", mobile, role: "super_admin", roleName: "Super Admin", permissions: permissions.map((p) => p.code) };
   }
-
-  // This identity is the fixed owner account. Its access is based on the
-  // authenticated mobile identity, so future permissions are included too.
-  const mobile = extractDisplayMobile(user);
-  if (isSuperAdminPhone(user.phone)) {
-    const { data: permissions, error } = await supabase
-      .from("admin_permissions")
-      .select("code");
-    if (error) throw error;
-
-    return {
-      userId: user.id,
-      userName: typeof user.user_metadata?.username === "string"
-        ? user.user_metadata.username
-        : typeof user.user_metadata?.full_name === "string"
-          ? user.user_metadata.full_name
-          : "",
-      mobile,
-      role: "super_admin",
-      roleName: "Super Admin",
-      permissions: permissions.map(({ code }) => code),
-    };
-  }
-
-  const { data: assignments, error: assignmentsError } = await supabase
-    .from("admin_user_roles")
-    .select("role_code")
-    .eq("user_id", user.id);
-  if (assignmentsError) throw assignmentsError;
-
-  const roleCodes = assignments.map(({ role_code }) => role_code);
-  if (!roleCodes.length) return null;
-
-  // These two do not depend on each other: fetch them at the same time.
-  const [
-    { data: roles, error: rolesError },
-    { data: rolePermissions, error: permissionsError },
-  ] = await Promise.all([
-    supabase.from("admin_roles").select("code, name").in("code", roleCodes),
-    supabase.from("admin_role_permissions").select("permission_code").in("role_code", roleCodes),
-  ]);
-  if (rolesError) throw rolesError;
-  if (permissionsError) throw permissionsError;
-
-  const role = roles[0];
-  if (!role) return null;
-
-  return {
-    userId: user.id,
-    userName: typeof user.user_metadata?.username === "string"
-      ? user.user_metadata.username
-      : typeof user.user_metadata?.full_name === "string"
-        ? user.user_metadata.full_name
-        : "",
-    mobile: extractDisplayMobile(user),
-    role: role.code,
-    roleName: role.name,
-    permissions: [
-      ...new Set(rolePermissions.map(({ permission_code }) => permission_code)),
-    ],
-  };
+  const assignment = await db.collection("userRoles").findOne({ user_id: user.id }); if (!assignment) return null;
+  const role = await db.collection("roles").findOne({ code: assignment.role_code }); if (!role) return null;
+  const links = await db.collection("rolePermissions").find({ role_code: assignment.role_code }).toArray();
+  return { userId: user.id, userName: user.username || "", mobile, role: role.code, roleName: role.name, permissions: links.map((link) => link.permission_code) };
 }
-
-export async function hasAdminPermission(
-  permission: string,
-): Promise<AdminSession | null> {
-  const session = await getAdminSession();
-  return session?.permissions.includes(permission) ? session : null;
-}
+export async function hasAdminPermission(permission: string) { const session = await getAdminSession(); return session?.permissions.includes(permission) ? session : null; }

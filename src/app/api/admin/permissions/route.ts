@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { hasAdminPermission, clearAdminSessionCache } from "@/lib/auth/admin";
-import { createAdminClient, recordAuditLog } from "@/lib/supabase/admin";
+import { createDatabaseClient, recordAuditLog } from "@/lib/mongodb";
 
 const PERMISSION_CODE_RE = /^[a-z][a-z0-9_]{1,30}\.[a-z][a-z0-9_]{1,30}$/;
 
@@ -39,7 +39,7 @@ export async function POST(request: Request) {
 
   const cleanCode = code.trim();
   const cleanDesc = description.trim();
-  const admin = createAdminClient();
+  const admin = createDatabaseClient();
 
   const { data: existing } = await admin
     .from("admin_permissions")

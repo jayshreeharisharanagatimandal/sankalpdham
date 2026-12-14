@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { hasAdminPermission, clearAdminSessionCache } from "@/lib/auth/admin";
-import { createAdminClient, recordAuditLog } from "@/lib/supabase/admin";
+import { createDatabaseClient, recordAuditLog } from "@/lib/mongodb";
 
 const PROTECTED_SUPER_ADMIN_PERMISSIONS = [
   "dashboard.view",
@@ -59,7 +59,7 @@ export async function PATCH(
     }
   }
 
-  const admin = createAdminClient();
+  const admin = createDatabaseClient();
   const [{ data: roleRow }, { data: validPerms }] = await Promise.all([
     admin.from("admin_roles").select("code").eq("code", code).maybeSingle(),
     admin.from("admin_permissions").select("code"),
@@ -69,7 +69,7 @@ export async function PATCH(
     return NextResponse.json({ error: "Role not found." }, { status: 404 });
   }
 
-  const validSet = new Set((validPerms ?? []).map((p) => p.code));
+  const validSet = new Set((validPerms ?? []).map((p: import("@/lib/mongodb").MongoRow) => p.code));
   for (const perm of requestedPermissions) {
     if (!validSet.has(perm)) {
       return NextResponse.json(
@@ -95,7 +95,7 @@ export async function PATCH(
     const { error: insertError } = await admin
       .from("admin_role_permissions")
       .insert(
-        requestedPermissions.map((permission_code) => ({
+        requestedPermissions.map((permission_code: string) => ({
           role_code: code,
           permission_code,
         })),
@@ -136,7 +136,7 @@ export async function DELETE(
     );
   }
 
-  const admin = createAdminClient();
+  const admin = createDatabaseClient();
   const { data: assignedUsers, error: assignError } = await admin
     .from("admin_user_roles")
     .select("user_id")

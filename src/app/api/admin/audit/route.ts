@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { hasAdminPermission } from "@/lib/auth/admin";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createDatabaseClient } from "@/lib/mongodb";
 
 export async function GET() {
   const session = await hasAdminPermission("audit.read");
@@ -8,7 +8,7 @@ export async function GET() {
     return NextResponse.json({ error: "Forbidden." }, { status: 403 });
   }
 
-  const admin = createAdminClient();
+  const admin = createDatabaseClient();
   const [{ data: logs, error: logsError }, { data: usersData }] =
     await Promise.all([
       admin
@@ -27,7 +27,7 @@ export async function GET() {
   }
 
   const userNameById = new Map(
-    (usersData?.users ?? []).map((u) => [
+    (usersData?.users ?? []).map((u: import("@/lib/mongodb").MongoRow) => [
       u.id,
       typeof u.user_metadata?.username === "string" && u.user_metadata.username.trim()
         ? u.user_metadata.username
@@ -38,7 +38,7 @@ export async function GET() {
   );
 
   return NextResponse.json({
-    logs: (logs ?? []).map((log) => ({
+    logs: (logs ?? []).map((log: import("@/lib/mongodb").MongoRow) => ({
       id: log.id,
       action: log.action,
       actorName: log.actor_id ? (userNameById.get(log.actor_id) ?? log.actor_id) : "System",
