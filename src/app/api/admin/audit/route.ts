@@ -26,17 +26,24 @@ export async function GET() {
     );
   }
 
-  const emailById = new Map(
-    (usersData?.users ?? []).map((u) => [u.id, u.email ?? u.id]),
+  const userNameById = new Map(
+    (usersData?.users ?? []).map((u) => [
+      u.id,
+      typeof u.user_metadata?.username === "string" && u.user_metadata.username.trim()
+        ? u.user_metadata.username
+        : typeof u.user_metadata?.full_name === "string" && u.user_metadata.full_name.trim()
+          ? u.user_metadata.full_name
+          : u.phone ?? u.id,
+    ]),
   );
 
   return NextResponse.json({
     logs: (logs ?? []).map((log) => ({
       id: log.id,
       action: log.action,
-      actorEmail: log.actor_id ? (emailById.get(log.actor_id) ?? log.actor_id) : "System",
-      targetEmail: log.target_user_id
-        ? (emailById.get(log.target_user_id) ?? log.target_user_id)
+      actorName: log.actor_id ? (userNameById.get(log.actor_id) ?? log.actor_id) : "System",
+      targetName: log.target_user_id
+        ? (userNameById.get(log.target_user_id) ?? log.target_user_id)
         : null,
       details: log.details,
       createdAt: log.created_at,

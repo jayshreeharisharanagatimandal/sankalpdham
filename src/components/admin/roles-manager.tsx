@@ -22,8 +22,8 @@ type RoleItem = {
 };
 type PermissionItem = { code: string; description: string };
 type AuditItem = {
-  id: string; action: string; actorEmail: string;
-  targetEmail: string | null; details: Record<string, unknown>; createdAt: string;
+  id: string; action: string; actorName: string;
+  targetName: string | null; details: Record<string, unknown>; createdAt: string;
 };
 
 const PROTECTED_SUPER = new Set(["dashboard.view", "users.read", "users.manage", "roles.manage"]);
@@ -402,8 +402,8 @@ export function RolesManager({ canReadAudit }: { canReadAudit: boolean }) {
             {auditLogs.slice(0, 10).map((log) => (
               <div className="s-activity" key={log.id}>
                 <span className="s-activity-text">
-                  <strong>{log.actorEmail}</strong> {tMaybe(`act.${log.action}`) ?? log.action.replace(/\./g, " ")}
-                  {log.targetEmail && <> · {log.targetEmail}</>}
+                  <strong>{log.actorName}</strong> {tMaybe(`act.${log.action}`) ?? log.action.replace(/\./g, " ")}
+                  {log.targetName && <> · {log.targetName}</>}
                 </span>
                 <span className="s-activity-time">
                   {new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).format(new Date(log.createdAt))}

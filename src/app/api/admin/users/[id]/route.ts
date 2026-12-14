@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { hasAdminPermission, clearAdminSessionCache } from "@/lib/auth/admin";
-import { isSuperAdminEmail } from "@/lib/auth/mobile";
+import { isSuperAdminPhone } from "@/lib/auth/mobile";
 import { createAdminClient, recordAuditLog } from "@/lib/supabase/admin";
 
 const UUID_RE =
@@ -31,7 +31,7 @@ export async function PATCH(
     return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
   }
 
-  const { roleCode, active, fullName } = body as Record<string, unknown>;
+  const { roleCode, active, username } = body as Record<string, unknown>;
   const admin = createAdminClient();
 
   const { data: currentRoles, error: currentRolesError } = await admin
@@ -49,7 +49,7 @@ export async function PATCH(
   }
 
   const targetIsSuperAdmin =
-    isSuperAdminEmail(targetUser.user.email) ||
+    isSuperAdminPhone(targetUser.user.phone) ||
     currentRoles.some((r) => r.role_code === "super_admin");
   if (targetIsSuperAdmin && session.role !== "super_admin") {
     return NextResponse.json(
@@ -113,15 +113,15 @@ export async function PATCH(
 
   const authUpdate: {
     ban_duration?: string;
-    user_metadata?: { full_name: string };
+    user_metadata?: { username: string };
   } = {};
 
   if (typeof active === "boolean") {
     authUpdate.ban_duration = active ? "none" : "876000h";
   }
 
-  if (typeof fullName === "string") {
-    authUpdate.user_metadata = { full_name: fullName.trim() };
+  if (typeof username === "string") {
+    authUpdate.user_metadata = { username: username.trim() };
   }
 
   if (Object.keys(authUpdate).length > 0) {

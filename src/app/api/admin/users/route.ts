@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { hasAdminPermission, clearAdminSessionCache } from "@/lib/auth/admin";
-import { extractDisplayMobile, isSuperAdminEmail, isSuperAdminMobile, mobileToAuthEmail, normalizeMobile } from "@/lib/auth/mobile";
+import { extractDisplayMobile, isSuperAdminMobile, isSuperAdminPhone, mobileToAuthPhone, normalizeMobile } from "@/lib/auth/mobile";
 import { createAdminClient, recordAuditLog } from "@/lib/supabase/admin";
 
 function isUserActive(bannedUntil?: string | null) {
@@ -34,17 +34,19 @@ export async function GET() {
   const roleByUserId = new Map(assignments.map((a) => [a.user_id, a.role_code]));
 
   const users = usersData.users.map((u) => {
-    const roleCode = isSuperAdminEmail(u.email)
+    const roleCode = isSuperAdminPhone(u.phone)
       ? "super_admin"
       : roleByUserId.get(u.id) ?? null;
     return {
       id: u.id,
-      email: u.email ?? "",
+      email: typeof u.user_metadata?.contact_email === "string" ? u.user_metadata.contact_email : "",
       mobile: extractDisplayMobile(u),
-      fullName:
-        typeof u.user_metadata?.full_name === "string"
-          ? u.user_metadata.full_name
-          : "",
+      username:
+        typeof u.user_metadata?.username === "string"
+          ? u.user_metadata.username
+          : typeof u.user_metadata?.full_name === "string"
+            ? u.user_metadata.full_name
+            : "",
       roleCode,
       roleName: roleCode ? (roleNameByCode.get(roleCode) ?? roleCode) : "Unassigned",
       active: isUserActive((u as { banned_until?: string | null }).banned_until),
@@ -73,18 +75,22 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
   }
 
-  const { mobile, password, fullName, roleCode } = body as Record<string, unknown>;
+  const { mobile, password, username, email, roleCode } = body as Record<string, unknown>;
   const cleanMobile = typeof mobile === "string" ? normalizeMobile(mobile) : null;
+  const cleanEmail = typeof email === "string" ? email.trim() : "";
+  const cleanUsername = typeof username === "string" ? username.trim() : "";
 
   if (
     !cleanMobile ||
     typeof password !== "string" ||
-    password.length === 0 ||
+    password.length < 6 ||
+    !cleanUsername || cleanUsername.length > 120 ||
+    (cleanEmail !== "" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) ||
     typeof roleCode !== "string" ||
     !roleCode.trim()
   ) {
     return NextResponse.json(
-      { error: "Provide a valid mobile number, password, and role." },
+      { error: "Enter a username, valid mobile number, password of at least 6 characters, and role. Email is optional." },
       { status: 400 },
     );
   }
@@ -96,9 +102,11 @@ export async function POST(request: Request) {
     );
   }
 
-  const cleanEmail = mobileToAuthEmail(cleanMobile);
   const cleanRole = roleCode.trim();
-  const cleanName = typeof fullName === "string" ? fullName.trim() : "";
+  const authPhone = mobileToAuthPhone(cleanMobile);
+  if (!authPhone) {
+    return NextResponse.json({ error: "Provide a valid mobile number." }, { status: 400 });
+  }
 
   if (cleanRole === "super_admin" && session.role !== "super_admin") {
     return NextResponse.json(
@@ -119,10 +127,14 @@ export async function POST(request: Request) {
   }
 
   const { data: created, error: createError } = await admin.auth.admin.createUser({
-    email: cleanEmail,
+    phone: authPhone,
     password,
-    email_confirm: true,
-    user_metadata: { full_name: cleanName, mobile: cleanMobile },
+    phone_confirm: true,
+    user_metadata: {
+      username: cleanUsername,
+      mobile: cleanMobile,
+      ...(cleanEmail ? { contact_email: cleanEmail } : {}),
+    },
   });
 
   if (createError || !created.user) {
@@ -149,7 +161,7 @@ export async function POST(request: Request) {
     actorId: session.userId,
     action: "user.created",
     targetUserId: created.user.id,
-    details: { email: cleanEmail, roleCode: cleanRole },
+    details: { username: cleanUsername, roleCode: cleanRole },
   });
 
   clearAdminSessionCache();

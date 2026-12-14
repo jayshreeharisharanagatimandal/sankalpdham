@@ -15,7 +15,7 @@ const DEMO_SESSION_ID = "00000000-0000-4000-8000-000000000001";
 
 export const DEMO_SESSION: AdminSession = {
   userId: DEMO_SESSION_ID,
-  email: "demo@sankalpdham.local",
+  userName: "Demo Admin",
   mobile: "9876543210",
   role: "super_admin",
   roleName: "Super Admin (demo)",
@@ -50,9 +50,9 @@ const PERMS: [string, string][] = [
 ];
 
 const DEMO_USERS = [
-  { id: DEMO_SESSION_ID, email: "demo@sankalpdham.local", name: "Demo Admin", role: "super_admin" },
-  { id: "00000000-0000-4000-8000-000000000002", email: "ravi@example.com", name: "Ravi Patel", role: "data_entry" },
-  { id: "00000000-0000-4000-8000-000000000003", email: "meena@example.com", name: "Meena Shah", role: "admin" },
+  { id: DEMO_SESSION_ID, phone: "+919909520532", name: "Demo Admin", role: "super_admin" },
+  { id: "00000000-0000-4000-8000-000000000002", phone: "+919876543210", name: "Ravi Patel", role: "data_entry" },
+  { id: "00000000-0000-4000-8000-000000000003", phone: "+919876543211", name: "Meena Shah", role: "admin" },
 ];
 
 function isoDaysAgo(days: number) {
@@ -201,8 +201,8 @@ class DemoQuery implements PromiseLike<Result> {
 
 type DemoAuthUser = {
   id: string;
-  email: string;
-  user_metadata: { full_name?: string };
+  phone: string;
+  user_metadata: { username?: string; mobile?: string; contact_email?: string };
   banned_until: string | null;
   created_at: string;
   last_sign_in_at: string | null;
@@ -212,8 +212,8 @@ const ga = globalThis as unknown as { __sankalpDemoUsers?: DemoAuthUser[] };
 function authUsers() {
   ga.__sankalpDemoUsers ??= DEMO_USERS.map((u, i) => ({
     id: u.id,
-    email: u.email,
-    user_metadata: { full_name: u.name },
+    phone: u.phone,
+    user_metadata: { username: u.name, mobile: u.phone.slice(-10) },
     banned_until: null,
     created_at: new Date(Date.now() - (i + 1) * 86400000 * 9).toISOString(),
     last_sign_in_at: i === 2 ? null : new Date().toISOString(),
@@ -229,10 +229,10 @@ export function createDemoClient() {
     auth: {
       admin: {
         listUsers: async () => ({ data: { users: authUsers() }, error: null }),
-        createUser: async (attrs: { email: string; user_metadata?: { full_name?: string } }) => {
+        createUser: async (attrs: { phone: string; user_metadata?: DemoAuthUser["user_metadata"] }) => {
           const user: DemoAuthUser = {
             id: crypto.randomUUID(),
-            email: attrs.email,
+            phone: attrs.phone,
             user_metadata: attrs.user_metadata ?? {},
             banned_until: null,
             created_at: new Date().toISOString(),
@@ -241,7 +241,13 @@ export function createDemoClient() {
           authUsers().push(user);
           return { data: { user }, error: null };
         },
-        updateUserById: async (id: string, attrs: { ban_duration?: string; user_metadata?: { full_name?: string } }) => {
+        getUserById: async (id: string) => {
+          const user = authUsers().find((u) => u.id === id);
+          return user
+            ? { data: { user }, error: null }
+            : { data: { user: null }, error: { message: "User not found" } };
+        },
+        updateUserById: async (id: string, attrs: { ban_duration?: string; user_metadata?: Partial<DemoAuthUser["user_metadata"]> }) => {
           const user = authUsers().find((u) => u.id === id);
           if (!user) return { data: { user: null }, error: { message: "User not found" } };
           if (attrs.ban_duration) {

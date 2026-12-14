@@ -120,14 +120,14 @@ function SignOutButton({ block = false, iconOnly = false }: { block?: boolean; i
  */
 export function AdminFrame({
   appVersion,
-  email,
+  identity,
   roleName,
   permissions,
   children,
 }: {
   /** From package.json, read on the server so a version change shows on the next refresh. */
   appVersion: string;
-  email: string;
+  identity: string;
   roleName: string;
   permissions: string[];
   children: ReactNode;
@@ -142,7 +142,7 @@ export function AdminFrame({
   const tabs = visibleNav.filter((item) => item.tab);
   const extraNav = visibleNav.filter((item) => !item.tab);
   const active = activeHref(pathname);
-  const initial = email.charAt(0).toUpperCase();
+  const initial = identity.charAt(0).toUpperCase();
 
   return (
     <div className="s-shell">
@@ -176,7 +176,7 @@ export function AdminFrame({
         <div className="s-side-user-card">
           <span className="s-avatar">{initial}</span>
           <span className="s-side-user">
-            <strong title={email}>{email}</strong>
+            <strong title={identity}>{identity}</strong>
             <small>{roleName}</small>
           </span>
           <button
@@ -242,7 +242,7 @@ export function AdminFrame({
           <div className="s-profile">
             <span className="s-avatar s-avatar-lg">{initial}</span>
             <span className="s-side-user">
-              <strong>{email}</strong>
+              <strong>{identity}</strong>
               <small>{roleName}</small>
             </span>
           </div>

@@ -21,9 +21,9 @@ import { useCachedJson } from "@/lib/use-cached-json";
 
 type UserRow = {
   id: string;
-  email: string;
+  email?: string;
   mobile: string;
-  fullName: string;
+  username: string;
   roleCode: string | null;
   roleName: string;
   active: boolean;
@@ -53,13 +53,14 @@ export function UsersManager({ currentUserId, currentUserRole, canManage }: User
   /* Add user */
   const [showCreate, setShowCreate] = useState(false);
   const [mobile, setMobile] = useState("");
-  const [fullName, setFullName] = useState("");
+  const [username, setUsername] = useState("");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [roleCode, setRoleCode] = useState("");
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState("");
-  const [userErrors, setUserErrors] = useState<{ mobile?: string; password?: string; name?: string; role?: string }>({});
+  const [userErrors, setUserErrors] = useState<{ mobile?: string; password?: string; username?: string; email?: string; role?: string }>({});
 
   /* One user */
   const [viewingId, setViewingId] = useState<string | null>(null);
@@ -78,7 +79,7 @@ export function UsersManager({ currentUserId, currentUserRole, canManage }: User
   const viewing = users.find((u) => u.id === viewingId) ?? null;
 
   function openCreate() {
-    setMobile(""); setFullName(""); setPassword(""); setShowPassword(false); setUserErrors({});
+    setMobile(""); setUsername(""); setEmail(""); setPassword(""); setShowPassword(false); setUserErrors({});
     setRoleCode(assignableRoles.find((r) => r.code !== "super_admin")?.code ?? assignableRoles[0]?.code ?? "");
     setCreateError("");
     setShowCreate(true);
@@ -88,13 +89,14 @@ export function UsersManager({ currentUserId, currentUserRole, canManage }: User
     e.preventDefault();
     const cleanMobile = normalizeMobile(mobile);
     const found = {
-      name: fullName.trim().length > 120 ? t("textTooLong", { n: 120 }) : undefined,
+      username: !username.trim() ? t("usernameRequired") : username.trim().length > 120 ? t("textTooLong", { n: 120 }) : undefined,
+      email: email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) ? t("emailInvalid") : undefined,
       mobile: !mobile.trim() ? t("enterMobile") : cleanMobile ? undefined : t("mobileInvalid"),
-      password: password.length === 0 ? t("passwordShort") : undefined,
+      password: password.length < 6 ? t("passwordTooShort") : undefined,
       role: roleCode ? undefined : t("chooseRole"),
     };
     setUserErrors(found);
-    if (found.name || found.mobile || found.password || found.role) {
+    if (found.username || found.email || found.mobile || found.password || found.role) {
       const form = e.currentTarget;
       requestAnimationFrame(() => focusFirstError(form));
       return;
@@ -105,12 +107,12 @@ export function UsersManager({ currentUserId, currentUserRole, canManage }: User
       const res = await fetch("/api/admin/users", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mobile: mobile.trim(), fullName, password, roleCode }),
+        body: JSON.stringify({ mobile: mobile.trim(), username: username.trim(), email: email.trim(), password, roleCode }),
       });
       const json = (await res.json()) as { error?: string };
       if (!res.ok) { setCreateError(json.error ?? t("couldNotAddUser")); return; }
       setShowCreate(false);
-      showToast(t("addedUser", { name: fullName.trim() || cleanMobile || mobile.trim() }));
+      showToast(t("addedUser", { name: username.trim() || cleanMobile || mobile.trim() }));
       await load();
     } catch { setCreateError(t("noInternet")); }
     finally { setCreating(false); }
@@ -160,16 +162,16 @@ export function UsersManager({ currentUserId, currentUserRole, canManage }: User
             {users.map((u) => (
               <button className="s-entry" key={u.id} onClick={() => setViewingId(u.id)} type="button">
                 <span className={`s-entry-avatar${u.active ? "" : " s-entry-avatar-out"}`}>
-                  {(u.fullName || u.mobile || u.email).charAt(0).toUpperCase()}
+                  {(u.username || u.mobile).charAt(0).toUpperCase()}
                 </span>
                 <span className="s-entry-text">
                   <span className="s-entry-title">
-                    {u.fullName || u.mobile || u.email}
+                    {u.username || u.mobile}
                     {u.id === currentUserId && <span className="s-badge">{t("you")}</span>}
                   </span>
                   <span className="s-entry-sub">
                     {u.roleName}
-                    {u.fullName ? ` · ${u.mobile || u.email}` : ""}
+                    {u.username ? ` · ${u.mobile}` : ""}
                   </span>
                 </span>
                 <span className={`s-badge ${u.active ? "s-badge-green" : "s-badge-red"}`}>{u.active ? t("active") : t("userOffShort")}</span>
@@ -189,12 +191,13 @@ export function UsersManager({ currentUserId, currentUserRole, canManage }: User
       )}
 
       {/* One user */}
-      <Sheet onClose={closeView} open={Boolean(viewing)} title={viewing ? viewing.fullName || viewing.mobile || viewing.email : t("nav.users")}>
+      <Sheet onClose={closeView} open={Boolean(viewing)} title={viewing ? viewing.username || viewing.mobile : t("nav.users")}>
         {viewing && (
           <div className="s-stack">
             <div className="s-details">
-              <DetailRow label={t("mobile")}>{viewing.mobile || viewing.email}</DetailRow>
-              <DetailRow label={t("name")}>{viewing.fullName || "—"}</DetailRow>
+              <DetailRow label={t("mobile")}>{viewing.mobile}</DetailRow>
+              <DetailRow label={t("username")}>{viewing.username || "—"}</DetailRow>
+              {viewing.email ? <DetailRow label={t("email")}>{viewing.email}</DetailRow> : null}
               <DetailRow label={t("status")}>
                 <span className={viewing.active ? "s-in" : "s-out"}>{viewing.active ? t("active") : t("turnedOff")}</span>
               </DetailRow>
@@ -258,8 +261,8 @@ export function UsersManager({ currentUserId, currentUserRole, canManage }: User
         title={t("addUser")}
       >
         <form className="s-stack" id="user-form" noValidate onSubmit={handleCreate}>
-          <Field error={userErrors.name} label={t("fullName")}>
-            <input autoCapitalize="words" className="s-input" maxLength={140} onChange={(e) => { setFullName(e.target.value); setUserErrors((u) => ({ ...u, name: undefined })); }} placeholder={t("fullNamePlaceholder")} value={fullName} />
+          <Field error={userErrors.username} label={t("username")}>
+            <input autoCapitalize="none" autoComplete="username" className="s-input" maxLength={120} onChange={(e) => { setUsername(e.target.value); setUserErrors((u) => ({ ...u, username: undefined })); }} placeholder={t("usernamePlaceholder")} value={username} />
           </Field>
           <Field error={userErrors.mobile} label={t("mobile")}>
             <input
@@ -287,6 +290,9 @@ export function UsersManager({ currentUserId, currentUserRole, canManage }: User
               </button>
             </span>
           </Field>
+          <Field error={userErrors.email} label={t("emailOptional")}>
+            <input autoComplete="email" className="s-input" inputMode="email" maxLength={254} onChange={(e) => { setEmail(e.target.value); setUserErrors((u) => ({ ...u, email: undefined })); }} placeholder={t("emailPlaceholder")} type="email" value={email} />
+          </Field>
           <Field error={userErrors.role} label={t("role")}>
             <ChoiceChips name={t("role")} onChange={(v) => { setRoleCode(v); setUserErrors((u) => ({ ...u, role: undefined })); }} options={roleOptions} value={roleCode} />
           </Field>
@@ -299,7 +305,7 @@ export function UsersManager({ currentUserId, currentUserRole, canManage }: User
         busyLabel={t("turningOff")}
         confirmLabel={t("yesTurnOff")}
         message={confirmDisable && (
-          t("turnOffMsg", { name: confirmDisable.fullName || confirmDisable.mobile || confirmDisable.email })
+          t("turnOffMsg", { name: confirmDisable.username || confirmDisable.mobile })
         )}
         onCancel={() => setConfirmDisable(null)}
         onConfirm={() => confirmDisable && void updateUser(confirmDisable.id, { active: false }, t("userTurnedOff"))}

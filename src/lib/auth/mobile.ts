@@ -1,12 +1,11 @@
-const MOBILE_AUTH_DOMAIN = "@mobile.sankalpdham.local";
 export const SUPER_ADMIN_MOBILE = "9909520532";
 
 export function isSuperAdminMobile(input: string): boolean {
   return normalizeMobile(input) === SUPER_ADMIN_MOBILE;
 }
 
-export function isSuperAdminEmail(email: string | null | undefined): boolean {
-  return email?.toLowerCase() === mobileToAuthEmail(SUPER_ADMIN_MOBILE);
+export function isSuperAdminPhone(phone: string | null | undefined): boolean {
+  return typeof phone === "string" && isSuperAdminMobile(phone);
 }
 
 /**
@@ -31,21 +30,18 @@ export function normalizeMobile(input: string): string | null {
   return normalized;
 }
 
-export function mobileToAuthEmail(mobileDigits: string): string {
-  return `${mobileDigits}${MOBILE_AUTH_DOMAIN}`;
+export function mobileToAuthPhone(input: string): string | null {
+  const mobile = normalizeMobile(input);
+  if (!mobile || mobile.length < 10) return null;
+  return mobile.length === 10 ? `+91${mobile}` : `+${mobile}`;
 }
 
 export function extractDisplayMobile(user: {
-  email?: string | null;
+  phone?: string | null;
   user_metadata?: Record<string, unknown>;
 }): string {
+  const phone = user.phone ?? "";
+  if (phone) return normalizeMobile(phone) ?? phone;
   const metaMobile = user.user_metadata?.mobile;
-  if (typeof metaMobile === "string" && metaMobile.trim()) {
-    return metaMobile.trim();
-  }
-  const email = user.email ?? "";
-  if (email.endsWith(MOBILE_AUTH_DOMAIN)) {
-    return email.slice(0, -MOBILE_AUTH_DOMAIN.length);
-  }
-  return email;
+  return typeof metaMobile === "string" ? metaMobile.trim() : "";
 }

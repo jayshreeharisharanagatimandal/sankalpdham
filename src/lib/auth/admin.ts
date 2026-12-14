@@ -2,13 +2,13 @@ import { createHash } from "node:crypto";
 import { cookies } from "next/headers";
 import { cache } from "react";
 import { DEMO_SESSION, isDemoMode } from "@/lib/demo";
-import { extractDisplayMobile, isSuperAdminEmail } from "@/lib/auth/mobile";
+import { extractDisplayMobile, isSuperAdminPhone } from "@/lib/auth/mobile";
 import { SUPABASE_COOKIE_NAME } from "@/lib/supabase/config";
 import { createClient } from "@/lib/supabase/server";
 
 export type AdminSession = {
   userId: string;
-  email: string;
+  userName: string;
   mobile: string;
   role: string;
   roleName: string;
@@ -83,7 +83,7 @@ async function loadAdminSession(supabase: ServerSupabase): Promise<AdminSession 
   // This identity is the fixed owner account. Its access is based on the
   // authenticated mobile identity, so future permissions are included too.
   const mobile = extractDisplayMobile(user);
-  if (isSuperAdminEmail(user.email)) {
+  if (isSuperAdminPhone(user.phone)) {
     const { data: permissions, error } = await supabase
       .from("admin_permissions")
       .select("code");
@@ -91,7 +91,11 @@ async function loadAdminSession(supabase: ServerSupabase): Promise<AdminSession 
 
     return {
       userId: user.id,
-      email: user.email ?? "",
+      userName: typeof user.user_metadata?.username === "string"
+        ? user.user_metadata.username
+        : typeof user.user_metadata?.full_name === "string"
+          ? user.user_metadata.full_name
+          : "",
       mobile,
       role: "super_admin",
       roleName: "Super Admin",
@@ -124,7 +128,11 @@ async function loadAdminSession(supabase: ServerSupabase): Promise<AdminSession 
 
   return {
     userId: user.id,
-    email: user.email ?? "",
+    userName: typeof user.user_metadata?.username === "string"
+      ? user.user_metadata.username
+      : typeof user.user_metadata?.full_name === "string"
+        ? user.user_metadata.full_name
+        : "",
     mobile: extractDisplayMobile(user),
     role: role.code,
     roleName: role.name,

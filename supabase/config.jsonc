@@ -117,19 +117,6 @@
     "openai_api_key": "env(OPENAI_API_KEY)"
   },
 
-  // Email testing server. Emails sent with the local dev setup are not actually sent - rather, they
-  // are monitored, and you can view the emails that would have been sent from the web interface.
-  "local_smtp": {
-    "enabled": true,
-    // Port to use for the email testing server web interface.
-    "port": 54324,
-    // Uncomment to expose additional ports for testing user applications that send emails.
-    // "smtp_port": 54325,
-    // "pop3_port": 54326,
-    // "admin_email": "admin@email.com",
-    // "sender_name": "Admin",
-  },
-
   "storage": {
     "enabled": true,
     // The maximum file size allowed (e.g. "5MB", "500KB").
@@ -184,8 +171,7 @@
 
   "auth": {
     "enabled": true,
-    // The base URL of your website. Used as an allow-list for redirects and for constructing URLs used
-    // in emails.
+    // The base URL of your website, used as an allow-list for redirects.
     "site_url": "http://127.0.0.1:3000",
     // The public URL that Auth serves on. Defaults to the API external URL with `/auth/v1` appended.
     // "external_url": "",
@@ -227,8 +213,6 @@
     // },
 
     "rate_limit": {
-      // Number of emails that can be sent per hour. Requires auth.email.smtp to be enabled.
-      "email_sent": 2,
       // Number of SMS messages that can be sent per hour. Requires auth.sms to be enabled.
       "sms_sent": 30,
       // Number of anonymous sign-ins that can be made per hour per IP address. Requires enable_anonymous_sign_ins = true.
@@ -250,60 +234,12 @@
     //   "secret": ""
     // },
 
-    "email": {
-      // Allow/disallow the email provider. When false, users can't sign up or sign in with email.
-      // To block new signups only, set enable_signup = false under [auth] instead.
-      "enabled": true,
-      // If enabled, a user will be required to confirm any email change on both the old, and new email
-      // addresses. If disabled, only the new email is required to confirm.
-      "double_confirm_changes": true,
-      // If enabled, users need to confirm their email address before signing in.
-      "enable_confirmations": false,
-      // If enabled, users will need to reauthenticate or have logged in recently to change their password.
-      "secure_password_change": false,
-      // If enabled, users will need to provide their current password to change their password, unless
-      // they signed in with a one-time password, magic link, or recovery link.
-      // "require_current_password": true,
-      // Controls the minimum amount of time that must pass before sending another signup confirmation or password reset email.
-      "max_frequency": "1s",
-      // Number of characters used in the email OTP.
-      "otp_length": 6,
-      // Number of seconds before the email OTP expires (defaults to 1 hour).
-      "otp_expiry": 3600,
-
-      // Use a production-ready SMTP server
-      // "smtp": {
-      //   "enabled": true,
-      //   "host": "smtp.sendgrid.net",
-      //   "port": 587,
-      //   "user": "apikey",
-      //   "pass": "env(SENDGRID_API_KEY)",
-      //   "admin_email": "admin@email.com",
-      //   "sender_name": "Admin"
-      // },
-
-      // Uncomment to customize email template
-      // "template": {
-      //   "invite": {
-      //     "subject": "You have been invited",
-      //     "content_path": "./supabase/templates/invite.html"
-      //   }
-      // },
-
-      // Uncomment to customize notification email template
-      // "notification": {
-      //   "password_changed": {
-      //     "enabled": true,
-      //     "subject": "Your password has been changed",
-      //     "content_path": "./supabase/templates/password_changed_notification.html"
-      //   }
-      // },
-    },
+    "email": { "enabled": false },
 
     "sms": {
       // Allow/disallow the phone provider. When false, users can't sign up or sign in with SMS.
       // To block new signups only, set enable_signup = false under [auth] instead.
-      "enabled": false,
+      "enabled": true,
       // If enabled, users need to confirm their phone number before signing in.
       "enable_confirmations": false,
       // Template for sending OTP to users

@@ -3,11 +3,15 @@ import { createClient } from "@supabase/supabase-js";
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const rawMobile = process.env.ADMIN_MOBILE?.trim() || "9909520532";
-const rawEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+const contactEmail = process.env.ADMIN_CONTACT_EMAIL?.trim().toLowerCase();
 const password = process.env.ADMIN_PASSWORD;
-const fullName = process.env.ADMIN_NAME?.trim() || "Super Admin";
+const username = process.env.ADMIN_USERNAME?.trim() || "Super Admin";
 const shouldReset = process.argv.includes("--reset");
 const resetAll = process.argv.includes("--all");
+
+if (password && password.length < 6) {
+  throw new Error("ADMIN_PASSWORD must be at least 6 characters for Supabase Auth.");
+}
 
 function normalizeMobile(input) {
   const digits = input.replace(/[^\d]/g, "");
@@ -22,11 +26,15 @@ function normalizeMobile(input) {
 }
 
 const cleanMobile = rawMobile ? normalizeMobile(rawMobile) : null;
-const email = cleanMobile ? `${cleanMobile}@mobile.sankalpdham.local` : rawEmail;
+const authPhone = cleanMobile
+  ? cleanMobile.length === 10
+    ? `+91${cleanMobile}`
+    : `+${cleanMobile}`
+  : null;
 
-if (!supabaseUrl || !serviceRoleKey || !email) {
+if (!supabaseUrl || !serviceRoleKey || !cleanMobile || !authPhone) {
   throw new Error(
-    "Set NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, and ADMIN_MOBILE (or ADMIN_EMAIL) before seeding.",
+    "Set NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, and a valid ADMIN_MOBILE before seeding.",
   );
 }
 
@@ -58,28 +66,32 @@ if (shouldReset) {
   const superAdminIds = new Set((superRoles ?? []).map((r) => r.user_id));
 
   for (const user of existingUsers) {
-    const userEmail = user.email?.toLowerCase() ?? "";
+    const userMobile = normalizeMobile(user.phone ?? user.user_metadata?.mobile ?? "");
     const isTarget =
       resetAll ||
-      userEmail === email ||
-      superAdminIds.has(user.id) ||
-      userEmail === "admin@gmail.com" ||
-      userEmail === "admin@sankalpdham.local";
+      userMobile === cleanMobile ||
+      superAdminIds.has(user.id);
 
     if (isTarget) {
       await supabase.from("admin_user_roles").delete().eq("user_id", user.id);
       const { error: delErr } = await supabase.auth.admin.deleteUser(user.id);
       if (delErr) throw delErr;
-      console.log(`Deleted existing user: ${user.email ?? user.id}`);
+      console.log(`Deleted existing user: ${user.phone ?? user.id}`);
     }
   }
 }
 
 let adminUser = shouldReset
   ? null
-  : existingUsers.find((user) => user.email?.toLowerCase() === email) ?? null;
+  : existingUsers.find((user) =>
+      normalizeMobile(user.phone ?? user.user_metadata?.mobile ?? "") === cleanMobile,
+    ) ?? null;
 
-const metadata = cleanMobile ? { full_name: fullName, mobile: cleanMobile } : { full_name: fullName };
+const userMetadata = {
+  username,
+  mobile: cleanMobile,
+  ...(contactEmail ? { contact_email: contactEmail } : {}),
+};
 
 if (!adminUser) {
   if (!password) {
@@ -87,21 +99,26 @@ if (!adminUser) {
   }
 
   const { data, error } = await supabase.auth.admin.createUser({
-    email,
+    phone: authPhone,
     password,
-    email_confirm: true,
-    user_metadata: metadata,
+    phone_confirm: true,
+    user_metadata: userMetadata,
   });
   if (error) throw error;
   adminUser = data.user;
-  console.log(`Created admin user: ${cleanMobile ?? email}`);
-} else if (password) {
+  console.log(`Created admin user: ${cleanMobile}`);
+} else {
+  const needsPhoneMigration = userMobileFor(adminUser) !== cleanMobile;
   const { error: updateError } = await supabase.auth.admin.updateUserById(
     adminUser.id,
-    { password, email_confirm: true, user_metadata: metadata },
+    {
+      ...(password ? { password } : {}),
+      ...(needsPhoneMigration ? { phone: authPhone, phone_confirm: true } : {}),
+      user_metadata: { ...adminUser.user_metadata, ...userMetadata },
+    },
   );
   if (updateError) throw updateError;
-  console.log(`Updated password for: ${cleanMobile ?? email}`);
+  console.log(`Updated phone account for: ${cleanMobile}`);
 }
 
 const { error } = await supabase
@@ -113,4 +130,8 @@ const { error } = await supabase
 
 if (error) throw error;
 
-console.log(`Super admin role assigned to ${cleanMobile ?? email}.`);
+console.log(`Super admin role assigned to ${cleanMobile}.`);
+
+function userMobileFor(user) {
+  return normalizeMobile(user.phone ?? user.user_metadata?.mobile ?? "");
+}

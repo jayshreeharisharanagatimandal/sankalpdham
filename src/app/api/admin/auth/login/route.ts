@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAdminSession } from "@/lib/auth/admin";
-import { mobileToAuthEmail, normalizeMobile } from "@/lib/auth/mobile";
+import { mobileToAuthPhone, normalizeMobile } from "@/lib/auth/mobile";
 import { isSupabasePublicConfigConfigured } from "@/lib/supabase/config";
 import { createClient } from "@/lib/supabase/server";
 
@@ -20,27 +20,28 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Enter your mobile number and password." }, { status: 400 });
   }
 
-  const { mobile, email, password } = body as Record<string, unknown>;
+  const { mobile, password } = body as Record<string, unknown>;
   if (typeof password !== "string" || !password) {
     return NextResponse.json({ error: "Enter your mobile number and password." }, { status: 400 });
   }
 
-  let authEmail = "";
+  let authPhone = "";
   if (typeof mobile === "string" && mobile.trim()) {
     const normalized = normalizeMobile(mobile);
     if (!normalized) {
       return NextResponse.json({ error: "Enter a valid mobile number." }, { status: 400 });
     }
-    authEmail = mobileToAuthEmail(normalized);
-  } else if (typeof email === "string" && email.trim()) {
-    authEmail = email.trim().toLowerCase();
+    authPhone = mobileToAuthPhone(normalized) ?? "";
+    if (!authPhone) {
+      return NextResponse.json({ error: "Enter a valid mobile number with its country code." }, { status: 400 });
+    }
   } else {
     return NextResponse.json({ error: "Enter your mobile number and password." }, { status: 400 });
   }
 
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithPassword({
-    email: authEmail,
+    phone: authPhone,
     password,
   });
   if (error) {
