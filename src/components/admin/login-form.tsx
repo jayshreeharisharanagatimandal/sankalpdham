@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Field, focusFirstError } from "@/components/admin/simple-ui";
+import { LoadingAction } from "@/components/admin/loader";
 import { normalizeMobile } from "@/lib/auth/mobile";
 import { useI18n } from "@/lib/i18n/client";
 
@@ -56,12 +57,14 @@ export function LoginForm() {
       <Field error={fieldErrors.mobile} label={t("mobile")}>
         <input
           aria-invalid={Boolean(fieldErrors.mobile) || undefined}
-          autoComplete="tel"
+          autoComplete="tel-national"
           className="s-input"
-          inputMode="tel"
-          onChange={(e) => { setMobile(e.target.value); setFieldErrors((f) => ({ ...f, mobile: undefined })); setError(""); }}
+          inputMode="numeric"
+          maxLength={15}
+          onChange={(e) => { setMobile(e.target.value.replace(/\D/g, "").slice(0, 15)); setFieldErrors((f) => ({ ...f, mobile: undefined })); setError(""); }}
           placeholder={t("mobilePlaceholder")}
-          type="tel"
+          pattern="[0-9]*"
+          type="text"
           value={mobile}
         />
       </Field>
@@ -83,7 +86,7 @@ export function LoginForm() {
       </Field>
       {error ? <p className="s-form-error" role="alert">{error}</p> : null}
       <button className="s-btn s-btn-primary s-btn-big s-btn-block" disabled={submitting} type="submit">
-        {submitting ? t("signingIn") : t("signIn")}
+        <LoadingAction loading={submitting}>{submitting ? t("signingIn") : t("signIn")}</LoadingAction>
       </button>
     </form>
   );

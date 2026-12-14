@@ -17,6 +17,7 @@ import {
   useFmt,
 } from "@/components/admin/simple-ui";
 import { AlertIcon } from "@/components/admin/icons";
+import { LoadingAction } from "@/components/admin/loader";
 import { useI18n } from "@/lib/i18n/client";
 
 export type Donation = {
@@ -59,7 +60,7 @@ export function DonationFormSheet({
     <Sheet
       footer={
         <button className="s-btn s-btn-in s-btn-big s-btn-block" disabled={submitting} form={formId} type="submit">
-          {submitting ? t("saving") : editing ? t("saveChanges") : t("saveDonation")}
+          <LoadingAction loading={submitting}>{submitting ? t("saving") : editing ? t("saveChanges") : t("saveDonation")}</LoadingAction>
         </button>
       }
       onClose={onClose}

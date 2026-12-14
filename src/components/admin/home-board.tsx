@@ -14,6 +14,7 @@ import {
 } from "@/components/admin/simple-ui";
 import { pickFolderName } from "@/lib/folder-name";
 import { useI18n } from "@/lib/i18n/client";
+import { LoadingAction } from "@/components/admin/loader";
 import { revalidateMatching, useCachedJson } from "@/lib/use-cached-json";
 
 type FolderRow = {
@@ -142,7 +143,7 @@ export function HomeBoard({ perms }: { perms: Perms }) {
       <Sheet
         footer={
           <button className="s-btn s-btn-primary s-btn-big s-btn-block" disabled={saving} form="folder-create-form" type="submit">
-            {saving ? t("saving") : t("createFolder")}
+            <LoadingAction loading={saving}>{saving ? t("saving") : t("createFolder")}</LoadingAction>
           </button>
         }
         onClose={closeCreate}

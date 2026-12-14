@@ -196,10 +196,7 @@ export function AdminFrame({
         {/* ── Phone: top bar ── */}
         <header className="s-topbar">
           <Link className="s-brand" href="/admin">
-            <span className="s-topbar-mark">
-              <Image alt="" height={30} src={siteConfig.logo.markColor} width={52} />
-            </span>
-            <span className="s-topbar-title">{siteConfig.name}</span>
+            <Image alt={siteConfig.name} className="s-mobile-header-logo" height={26} priority src="/brand/header_logo-transparent.png" width={130} />
           </Link>
           <div className="s-topbar-actions">
             <LanguageSwitch compact short />

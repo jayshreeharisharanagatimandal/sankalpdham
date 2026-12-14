@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { hasAdminPermission } from "@/lib/auth/admin";
 import { uploadToCloudinary } from "@/lib/cloudinary";
 
+export const runtime = "nodejs";
+
 export async function POST(request: Request) {
   const session = await hasAdminPermission("expenses.write");
   if (!session) return NextResponse.json({ error: "Forbidden." }, { status: 403 });
@@ -18,9 +20,10 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "No file provided." }, { status: 400 });
   }
 
-  const MAX_SIZE = 10 * 1024 * 1024; // 10 MB (PDFs / fallback)
+  // Stay below the default Vercel Function body-size cap; multipart adds a little overhead.
+  const MAX_SIZE = 4 * 1024 * 1024;
   if (file.size > MAX_SIZE) {
-    return NextResponse.json({ error: "File must be under 10 MB." }, { status: 400 });
+    return NextResponse.json({ error: "File must be under 4 MB. Photos are compressed automatically." }, { status: 413 });
   }
 
   const allowedTypes = ["image/jpeg", "image/png", "image/webp", "image/gif", "application/pdf"];
@@ -43,6 +46,7 @@ export async function POST(request: Request) {
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Cloudinary upload failed.";
+    console.error("Cloudinary expense upload failed:", message);
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }

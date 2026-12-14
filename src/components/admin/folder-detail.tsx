@@ -24,6 +24,7 @@ import {
 } from "@/components/admin/simple-ui";
 import { pickFolderName } from "@/lib/folder-name";
 import { useI18n } from "@/lib/i18n/client";
+import { LoadingAction } from "@/components/admin/loader";
 import { revalidateMatching, useCachedJson } from "@/lib/use-cached-json";
 
 type Folder = {
@@ -483,7 +484,7 @@ export function FolderDetail({
       <Sheet
         footer={
           <button className="s-btn s-btn-primary s-btn-big s-btn-block" disabled={renaming} form="folder-rename-form" type="submit">
-            {renaming ? t("saving") : t("saveChanges")}
+            <LoadingAction loading={renaming}>{renaming ? t("saving") : t("saveChanges")}</LoadingAction>
           </button>
         }
         onClose={() => setShowRename(false)}

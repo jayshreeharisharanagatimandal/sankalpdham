@@ -12,7 +12,7 @@ function getCloudinaryConfig(): CloudinaryConfig {
   const apiSecret = process.env.CLOUDINARY_API_SECRET?.trim() ?? "";
 
   if (!cloudName) {
-    throw new Error("CLOUDINARY_CLOUD_NAME is not configured in .env.local.");
+    throw new Error("CLOUDINARY_CLOUD_NAME is missing from the server environment.");
   }
   if (!apiKey || !apiSecret) {
     throw new Error("CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET must be configured.");
@@ -53,7 +53,7 @@ export async function uploadToCloudinary(
     body: formData,
   });
 
-  const json = (await res.json()) as {
+  const json = (await res.json().catch(() => ({}))) as {
     public_id?: string;
     resource_type?: string;
     secure_url?: string;
@@ -61,7 +61,7 @@ export async function uploadToCloudinary(
   };
 
   if (!res.ok || !json.secure_url || !json.public_id) {
-    throw new Error(json.error?.message ?? "Cloudinary upload failed.");
+    throw new Error(json.error?.message ? `Cloudinary (${res.status}): ${json.error.message}` : `Cloudinary upload failed (${res.status}).`);
   }
 
   return {

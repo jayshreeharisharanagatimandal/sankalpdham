@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { compressImageToMaxBytes } from "@/lib/image-compress";
 import { AlertIcon, CameraIcon, FileIcon } from "@/components/admin/icons";
+import { LoadingAction } from "@/components/admin/loader";
 import {
   AmountInput,
   ChoiceChips,
@@ -61,7 +62,7 @@ export function ExpenseFormSheet({
     <Sheet
       footer={
         <button className="s-btn s-btn-out s-btn-big s-btn-block" disabled={busy !== "idle"} form={formId} type="submit">
-          {busy === "saving" ? t("saving") : busy === "photo" ? t("preparingPhoto") : editing ? t("saveChanges") : t("saveExpense")}
+          <LoadingAction loading={busy !== "idle"}>{busy === "saving" ? t("saving") : busy === "photo" ? t("preparingPhoto") : editing ? t("saveChanges") : t("saveExpense")}</LoadingAction>
         </button>
       }
       onClose={onClose}
@@ -184,9 +185,12 @@ function ExpenseFields({
         const formData = new FormData();
         formData.append("file", proofFile);
         const uploadRes = await fetch("/api/admin/expenses/upload", { method: "POST", body: formData });
-        const uploadJson = (await uploadRes.json()) as { path?: string; url?: string; error?: string };
+        const uploadJson = (await uploadRes.json().catch(() => ({}))) as { path?: string; url?: string; error?: string };
         if (!uploadRes.ok || !uploadJson.path || !uploadJson.url) {
-          setErrors((prev) => ({ ...prev, photo: t("uploadFailed") }));
+          const uploadError = uploadJson.error || (uploadRes.status === 413
+            ? "File is too large for this deployment. Use a smaller file (under 4 MB)."
+            : t("uploadFailed"));
+          setErrors((prev) => ({ ...prev, photo: uploadError }));
           requestAnimationFrame(() => focusFirstError(formRef.current));
           return;
         }
@@ -280,8 +284,7 @@ function ExpenseFields({
           </div>
         ) : (
           <label className="s-upload" htmlFor="expense-proof">
-            <CameraIcon size={28} />
-            {compressing ? t("preparingPhoto") : t("takePhoto")}
+            {compressing ? <LoadingAction loading>{t("preparingPhoto")}</LoadingAction> : <><CameraIcon size={28} />{t("takePhoto")}</>}
           </label>
         )}
       </Field>

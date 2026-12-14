@@ -12,6 +12,7 @@ import {
   useToast,
 } from "@/components/admin/simple-ui";
 import { useI18n } from "@/lib/i18n/client";
+import { LoadingAction } from "@/components/admin/loader";
 
 type RoleItem = {
   code: string;
@@ -389,7 +390,7 @@ export function RolesManager({ canReadAudit }: { canReadAudit: boolean }) {
             onClick={() => void saveRole(selectedRole)}
             type="button"
           >
-            {savingCode === selectedRole.code ? t("saving") : t("save")}
+            <LoadingAction loading={savingCode === selectedRole.code}>{savingCode === selectedRole.code ? t("saving") : t("save")}</LoadingAction>
           </button>
         </div>
       )}
@@ -418,7 +419,7 @@ export function RolesManager({ canReadAudit }: { canReadAudit: boolean }) {
       <Sheet
         footer={
           <button className="s-btn s-btn-primary s-btn-big s-btn-block" disabled={creatingRole} form="role-form" type="submit">
-            {creatingRole ? t("creating") : t("createRole")}
+            <LoadingAction loading={creatingRole}>{creatingRole ? t("creating") : t("createRole")}</LoadingAction>
           </button>
         }
         onClose={closePanel}
@@ -461,7 +462,7 @@ export function RolesManager({ canReadAudit }: { canReadAudit: boolean }) {
       <Sheet
         footer={
           <button className="s-btn s-btn-primary s-btn-big s-btn-block" disabled={creatingPerm} form="perm-form" type="submit">
-            {creatingPerm ? t("creating") : t("createPermission")}
+            <LoadingAction loading={creatingPerm}>{creatingPerm ? t("creating") : t("createPermission")}</LoadingAction>
           </button>
         }
         onClose={closePanel}

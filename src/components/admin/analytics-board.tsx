@@ -12,6 +12,7 @@ import {
   useFmt,
 } from "@/components/admin/simple-ui";
 import { FilterBar, useListFilters, type Period } from "@/components/admin/filter-bar";
+import { LoadingAction } from "@/components/admin/loader";
 import { useI18n } from "@/lib/i18n/client";
 import { useCachedJson } from "@/lib/use-cached-json";
 import type { MessageKey } from "@/lib/i18n/messages";
@@ -243,7 +244,7 @@ export function AnalyticsBoard() {
             ))}
             {income.length < (data?.income.total ?? 0) && (
               <button className="s-btn s-btn-ghost s-btn-block" disabled={loadingMore} onClick={() => void showMore("in")} type="button">
-                {loadingMore ? t("loading") : t("showMore")}
+                <LoadingAction loading={loadingMore}>{loadingMore ? t("loading") : t("showMore")}</LoadingAction>
               </button>
             )}
           </>
@@ -265,7 +266,7 @@ export function AnalyticsBoard() {
             ))}
             {expenses.length < (data?.expenses.total ?? 0) && (
               <button className="s-btn s-btn-ghost s-btn-block" disabled={loadingMore} onClick={() => void showMore("out")} type="button">
-                {loadingMore ? t("loading") : t("showMore")}
+                <LoadingAction loading={loadingMore}>{loadingMore ? t("loading") : t("showMore")}</LoadingAction>
               </button>
             )}
           </>

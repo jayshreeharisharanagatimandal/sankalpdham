@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { AlertIcon, CheckIcon, CloseIcon } from "@/components/admin/icons";
+import { LoadingAction } from "@/components/admin/loader";
 import { useI18n } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/messages";
 
@@ -191,7 +192,7 @@ function ConfirmBody({
             {t("noKeep")}
           </button>
           <button className="s-btn s-btn-danger" disabled={busy} onClick={onConfirm} type="button">
-            {busy ? (busyLabel ?? t("deleting")) : confirmLabel}
+            <LoadingAction loading={Boolean(busy)}>{busy ? (busyLabel ?? t("deleting")) : confirmLabel}</LoadingAction>
           </button>
         </div>
       </div>

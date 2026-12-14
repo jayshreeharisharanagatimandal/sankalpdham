@@ -9,7 +9,7 @@ import { getT } from "@/lib/i18n/server";
 
 export const instant = false;
 
-function Darshan({ jay }: { jay: string }) {
+function Darshan() {
   return (
     <div className="s-login-darshan">
       <Image
@@ -17,12 +17,8 @@ function Darshan({ jay }: { jay: string }) {
         fill
         priority
         sizes="(max-width: 768px) 100vw, 50vw"
-        src={siteConfig.darshan}
+        src="/brand/god.png"
       />
-      <div className="s-login-darshan-text">
-        <span className="s-login-jay">{jay}</span>
-        <span className="s-login-place">{siteConfig.templeGujarati} · {siteConfig.placeGujarati}</span>
-      </div>
     </div>
   );
 }
@@ -36,11 +32,13 @@ export default async function AdminLoginPage() {
 
   return (
     <main className="s-login">
-      <Darshan jay={t("jay")} />
+      <Darshan />
       <div className="s-login-panel">
-        <Image alt={siteConfig.name} className="s-login-logo" height={174} priority src={siteConfig.logo.color} width={192} />
-        <div className="s-login-prefs">
-          <LanguageSwitch />
+        <div className="s-login-top">
+          <Image alt={siteConfig.name} className="s-login-logo" height={174} priority src={siteConfig.logo.color} width={192} />
+          <div className="s-login-prefs">
+            <LanguageSwitch />
+          </div>
         </div>
         <h1 className="s-login-title">{t("signIn")}</h1>
         <p className="s-login-text">{t("signInSub")}</p>
