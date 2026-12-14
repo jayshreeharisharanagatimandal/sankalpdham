@@ -7,7 +7,9 @@ const dbName = process.env.MONGODB_DB || "sankalpdham";
 const mobile = (process.env.ADMIN_MOBILE || "9909520532").replace(/\D/g, "").replace(/^91(?=\d{10}$)/, "").replace(/^0(?=\d{10}$)/, "");
 const username = process.env.ADMIN_USERNAME || "Super Admin";
 const password = process.env.ADMIN_PASSWORD;
-if (!uri) throw new Error("Set MONGODB_URI before seeding.");
+if (!uri) {
+  throw new Error("MONGODB_URI is missing. Add the rotated MongoDB Atlas connection string to your local .env.local file, then run npm run seed:admin again. Vercel environment variables are not available to this local command.");
+}
 if (mobile !== "9909520532") throw new Error("The super admin mobile must be 9909520532.");
 if (!password) throw new Error("Set ADMIN_PASSWORD before seeding.");
 const salt = randomBytes(16).toString("hex");
@@ -25,6 +27,13 @@ const client = new MongoClient(uri);
 await client.connect();
 try {
   const db = client.db(dbName); const now = new Date().toISOString();
+  await Promise.all([
+    db.collection("users").createIndex({ mobile: 1 }, { unique: true }),
+    db.collection("roles").createIndex({ code: 1 }, { unique: true }),
+    db.collection("permissions").createIndex({ code: 1 }, { unique: true }),
+    db.collection("rolePermissions").createIndex({ role_code: 1, permission_code: 1 }, { unique: true }),
+    db.collection("userRoles").createIndex({ user_id: 1, role_code: 1 }, { unique: true }),
+  ]);
   await db.collection("permissions").bulkWrite(permissions.map((p) => ({ updateOne: { filter: { code: p.code }, update: { $set: p }, upsert: true } })));
   const roles = [
     { code: "super_admin", name: "Super Admin", description: "All permissions, including permissions added later." },
