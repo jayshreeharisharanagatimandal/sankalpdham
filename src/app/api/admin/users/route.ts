@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { hasAdminPermission, clearAdminSessionCache } from "@/lib/auth/admin";
-import { extractDisplayMobile, mobileToAuthEmail, normalizeMobile } from "@/lib/auth/mobile";
+import { extractDisplayMobile, isSuperAdminEmail, isSuperAdminMobile, mobileToAuthEmail, normalizeMobile } from "@/lib/auth/mobile";
 import { createAdminClient, recordAuditLog } from "@/lib/supabase/admin";
 
 function isUserActive(bannedUntil?: string | null) {
@@ -34,7 +34,9 @@ export async function GET() {
   const roleByUserId = new Map(assignments.map((a) => [a.user_id, a.role_code]));
 
   const users = usersData.users.map((u) => {
-    const roleCode = roleByUserId.get(u.id) ?? null;
+    const roleCode = isSuperAdminEmail(u.email)
+      ? "super_admin"
+      : roleByUserId.get(u.id) ?? null;
     return {
       id: u.id,
       email: u.email ?? "",
@@ -84,6 +86,13 @@ export async function POST(request: Request) {
     return NextResponse.json(
       { error: "Provide a valid mobile number, password, and role." },
       { status: 400 },
+    );
+  }
+
+  if (isSuperAdminMobile(cleanMobile)) {
+    return NextResponse.json(
+      { error: "This mobile number is reserved for the Super Admin account." },
+      { status: 409 },
     );
   }
 

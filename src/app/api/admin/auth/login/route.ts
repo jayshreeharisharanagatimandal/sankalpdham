@@ -47,7 +47,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Mobile number or password is incorrect." }, { status: 401 });
   }
 
-  const session = await getAdminSession();
+  const session = await getAdminSession(supabase);
   if (!session?.permissions.includes("dashboard.view")) {
     const { error: signOutError } = await supabase.auth.signOut();
     if (signOutError) throw signOutError;

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { hasAdminPermission, clearAdminSessionCache } from "@/lib/auth/admin";
+import { isSuperAdminEmail } from "@/lib/auth/mobile";
 import { createAdminClient, recordAuditLog } from "@/lib/supabase/admin";
 
 const UUID_RE =
@@ -42,7 +43,14 @@ export async function PATCH(
     return NextResponse.json({ error: "Failed to inspect user role." }, { status: 500 });
   }
 
-  const targetIsSuperAdmin = currentRoles.some((r) => r.role_code === "super_admin");
+  const { data: targetUser, error: targetUserError } = await admin.auth.admin.getUserById(id);
+  if (targetUserError) {
+    return NextResponse.json({ error: "Failed to inspect user account." }, { status: 500 });
+  }
+
+  const targetIsSuperAdmin =
+    isSuperAdminEmail(targetUser.user.email) ||
+    currentRoles.some((r) => r.role_code === "super_admin");
   if (targetIsSuperAdmin && session.role !== "super_admin") {
     return NextResponse.json(
       { error: "Only a Super Admin can modify a Super Admin account." },

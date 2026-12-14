@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { cookies } from "next/headers";
 import { cache } from "react";
 import { DEMO_SESSION, isDemoMode } from "@/lib/demo";
-import { extractDisplayMobile } from "@/lib/auth/mobile";
+import { extractDisplayMobile, isSuperAdminEmail } from "@/lib/auth/mobile";
 import { SUPABASE_COOKIE_NAME } from "@/lib/supabase/config";
 import { createClient } from "@/lib/supabase/server";
 
@@ -78,6 +78,25 @@ async function loadAdminSession(supabase: ServerSupabase): Promise<AdminSession 
     if (Number.isFinite(bannedUntil) && bannedUntil > Date.now()) {
       return null;
     }
+  }
+
+  // This identity is the fixed owner account. Its access is based on the
+  // authenticated mobile identity, so future permissions are included too.
+  const mobile = extractDisplayMobile(user);
+  if (isSuperAdminEmail(user.email)) {
+    const { data: permissions, error } = await supabase
+      .from("admin_permissions")
+      .select("code");
+    if (error) throw error;
+
+    return {
+      userId: user.id,
+      email: user.email ?? "",
+      mobile,
+      role: "super_admin",
+      roleName: "Super Admin",
+      permissions: permissions.map(({ code }) => code),
+    };
   }
 
   const { data: assignments, error: assignmentsError } = await supabase

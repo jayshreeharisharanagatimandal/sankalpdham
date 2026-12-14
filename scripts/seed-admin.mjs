@@ -2,7 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-const rawMobile = process.env.ADMIN_MOBILE?.trim();
+const rawMobile = process.env.ADMIN_MOBILE?.trim() || "9909520532";
 const rawEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
 const password = process.env.ADMIN_PASSWORD;
 const fullName = process.env.ADMIN_NAME?.trim() || "Super Admin";

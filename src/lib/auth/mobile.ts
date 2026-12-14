@@ -1,4 +1,13 @@
 const MOBILE_AUTH_DOMAIN = "@mobile.sankalpdham.local";
+export const SUPER_ADMIN_MOBILE = "9909520532";
+
+export function isSuperAdminMobile(input: string): boolean {
+  return normalizeMobile(input) === SUPER_ADMIN_MOBILE;
+}
+
+export function isSuperAdminEmail(email: string | null | undefined): boolean {
+  return email?.toLowerCase() === mobileToAuthEmail(SUPER_ADMIN_MOBILE);
+}
 
 /**
  * Normalizes a mobile number string to digits (strips spaces, +, -, parentheses).
