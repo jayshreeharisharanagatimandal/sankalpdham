@@ -1,7 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const secretKey = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
 const rawMobile = process.env.ADMIN_MOBILE?.trim() || "9909520532";
 const contactEmail = process.env.ADMIN_CONTACT_EMAIL?.trim().toLowerCase();
 const password = process.env.ADMIN_PASSWORD;
@@ -32,13 +32,13 @@ const authPhone = cleanMobile
     : `+${cleanMobile}`
   : null;
 
-if (!supabaseUrl || !serviceRoleKey || !cleanMobile || !authPhone) {
+if (!supabaseUrl || !secretKey || !cleanMobile || !authPhone) {
   throw new Error(
-    "Set NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, and a valid ADMIN_MOBILE before seeding.",
+    "Set NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SECRET_KEY, and a valid ADMIN_MOBILE before seeding.",
   );
 }
 
-const supabase = createClient(supabaseUrl, serviceRoleKey, {
+const supabase = createClient(supabaseUrl, secretKey, {
   auth: { autoRefreshToken: false, persistSession: false },
 });
 

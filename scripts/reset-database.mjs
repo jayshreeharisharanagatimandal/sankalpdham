@@ -1,7 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const secretKey = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
 const confirmation = process.env.RESET_DATABASE_CONFIRM;
 const rawMobile = process.env.ADMIN_MOBILE?.trim() || "9909520532";
 const password = process.env.ADMIN_PASSWORD;
@@ -24,8 +24,8 @@ const phone = mobile
     : `+${mobile}`
   : null;
 
-if (!supabaseUrl || !serviceRoleKey) {
-  throw new Error("Set NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY first.");
+if (!supabaseUrl || !secretKey) {
+  throw new Error("Set NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SECRET_KEY first.");
 }
 if (confirmation !== CONFIRMATION_PHRASE) {
   throw new Error(`Reset stopped. Set RESET_DATABASE_CONFIRM=${CONFIRMATION_PHRASE} to confirm.`);
@@ -40,7 +40,7 @@ if (contactEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail)) {
   throw new Error("ADMIN_CONTACT_EMAIL is not a valid email address.");
 }
 
-const supabase = createClient(supabaseUrl, serviceRoleKey, {
+const supabase = createClient(supabaseUrl, secretKey, {
   auth: { autoRefreshToken: false, persistSession: false },
 });
 

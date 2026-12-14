@@ -1,71 +1,55 @@
-# Sankalpdham
+# Sankalp Dham Admin
 
-## Local Supabase and admin
+Next.js admin app backed by Supabase Auth and Postgres. Sign-in uses a phone number and password. Email is optional contact information only.
 
-The admin dashboard is at `/admin`; sign in at `/admin/login`. The app uses the
-local Supabase stack defined in `supabase/config.jsonc`. Start it with Docker
-Desktop running:
+## New Supabase project
+
+1. Create a Supabase project and copy its Project URL, publishable key, secret key, and database password from the Supabase Dashboard.
+2. Enable Phone authentication and disable Email authentication under **Authentication → Sign In / Providers**. Set the site URL and allowed redirect URLs to the Vercel domain after deployment.
+3. Apply the database migrations from this repository:
+
+   ```sh
+   supabase login
+   supabase link --project-ref xxdmzfxjfzljhhhstfoo
+   supabase db push --remote
+   ```
+
+   The supplied port `6543` URL is the Transaction pooler. For migration commands that use a connection string, use the Session pooler on port `5432` (or the Dashboard's direct connection URL), and URL-encode special characters in its password.
+
+4. Seed the phone-based Super Admin from a trusted machine after applying migrations. Copy `.env.example` to `.env.local`, fill the Supabase API keys, and set `ADMIN_PASSWORD` to a password of at least six characters. Then run:
+
+   ```sh
+   npm run seed:admin
+   ```
+
+   The default Super Admin number is `9909520532`. `ADMIN_PASSWORD` is a local bootstrap secret and should not be added to Vercel.
+
+## Vercel environment variables
+
+Add these in **Vercel → Project → Settings → Environment Variables**, for Production and any Preview environment that should connect to Supabase:
+
+| Variable | Value |
+| --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL` | `https://xxdmzfxjfzljhhhstfoo.supabase.co` |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Copy the `sb_publishable_...` key from Supabase **API Keys** |
+| `SUPABASE_SECRET_KEY` | Copy the `sb_secret_...` key from Supabase **API Keys**; server-only, no `NEXT_PUBLIC_` prefix |
+| `NEXT_PUBLIC_SITE_URL` | The actual Vercel domain, for example `https://your-project.vercel.app` |
+| `CLOUDINARY_CLOUD_NAME` | Cloudinary cloud name (needed for expense proof uploads) |
+| `CLOUDINARY_API_KEY` | Cloudinary API key (needed for expense proof uploads) |
+| `CLOUDINARY_API_SECRET` | Cloudinary API secret (server-only; needed for expense proof uploads) |
+
+The app uses Supabase's API, so do **not** add the Postgres connection URL or database password to Vercel. Keep `SUPABASE_DB_URL` in a trusted local environment for database tooling only. Do not add `ADMIN_PASSWORD` or `RESET_DATABASE_CONFIRM` to Vercel.
+
+After setting variables, redeploy the Vercel project. Update Supabase's site URL and redirect allowlist to match the deployed domain.
+
+## Local development
 
 ```sh
-supabase start
-supabase migration up
-supabase status
-```
-
-The current local RBAC migration creates `super_admin` and `admin` roles and
-their permissions. The bootstrap process creates a local super admin using
-`npm run seed:admin`. In this workspace, its generated password is stored in
-the ignored `.env.local` file under `ADMIN_PASSWORD`; use
-`admin@sankalpdham.local` to sign in. Do not commit or share `.env.local`.
-
-The app connects to Supabase using `NEXT_PUBLIC_SUPABASE_URL` and a public
-publishable/anon key. `SUPABASE_SERVICE_ROLE_KEY` is used only by the local
-bootstrap script and must never be exposed in a `NEXT_PUBLIC_` variable.
-Supabase Studio is available at `http://127.0.0.1:54323`.
-
-Useful local database commands:
-
-```sh
-supabase status              # inspect services and local key names
-supabase migration new name  # create a database migration
-supabase migration up        # apply pending migrations
-supabase stop                # stop local services; data is retained
-supabase db reset             # destructive: recreate the local database
-```
-
-Run the app with `npm run dev`, then open `http://localhost:3000/admin`.
-
-## Getting Started
-
-First, run the development server:
-
-```bash
+cp .env.example .env.local
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open `http://localhost:3000/admin/login`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Use `npm run lint` and `npx tsc --noEmit` for code checks. `npm run db:reset:seed` is destructive: it deletes all app data and Auth accounts before recreating the Super Admin. It requires `RESET_DATABASE_CONFIRM=DELETE_ALL_APP_DATA_AND_USERS`; do not run it for routine deployment.
