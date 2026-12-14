@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { hasAdminPermission, clearAdminSessionCache } from "@/lib/auth/admin";
+import { getSuperAdminSession, clearAdminSessionCache } from "@/lib/auth/admin";
 import { createDatabaseClient, recordAuditLog } from "@/lib/mongodb";
 
 const CORE_PERMISSIONS = new Set([
@@ -17,7 +17,7 @@ export async function DELETE(
   _request: Request,
   context: { params: Promise<{ code: string }> },
 ) {
-  const session = await hasAdminPermission("roles.manage");
+  const session = await getSuperAdminSession();
   if (!session) {
     return NextResponse.json({ error: "Forbidden." }, { status: 403 });
   }

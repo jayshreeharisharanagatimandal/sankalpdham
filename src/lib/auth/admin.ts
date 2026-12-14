@@ -36,4 +36,8 @@ export async function getAdminSession(): Promise<AdminSession | null> {
   if (permissions.has("expenses.view_all")) permissions.add("expenses.view");
   return { userId: user.id, userName: user.username || "", mobile, role: role.code, roleName: role.name, permissions: [...permissions] };
 }
+export async function getSuperAdminSession(): Promise<AdminSession | null> {
+  const session = await getAdminSession();
+  return session?.role === "super_admin" ? session : null;
+}
 export async function hasAdminPermission(permission: string) { const session = await getAdminSession(); return session?.permissions.includes(permission) ? session : null; }

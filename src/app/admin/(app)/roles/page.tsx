@@ -11,7 +11,7 @@ export default async function AdminRolesPage() {
   await connection();
   const session = await getAdminSession();
   if (!session) redirect("/admin/login");
-  if (!session.permissions.includes("roles.manage")) redirect("/admin");
+  if (session.role !== "super_admin") redirect("/admin");
   const { t } = await getT();
 
   return (

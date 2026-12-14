@@ -122,6 +122,7 @@ export function AdminFrame({
   appVersion,
   identity,
   roleName,
+  roleCode,
   permissions,
   children,
 }: {
@@ -129,6 +130,7 @@ export function AdminFrame({
   appVersion: string;
   identity: string;
   roleName: string;
+  roleCode: string;
   permissions: string[];
   children: ReactNode;
 }) {
@@ -138,7 +140,9 @@ export function AdminFrame({
   const closeSettings = useCallback(() => setSettingsOpen(false), []);
 
   const perms = new Set(permissions);
-  const visibleNav = NAV_ITEMS.filter((item) => perms.has(item.perm));
+  const visibleNav = NAV_ITEMS.filter((item) =>
+    perms.has(item.perm) && (item.href !== "/admin/roles" || roleCode === "super_admin"),
+  );
   const tabs = visibleNav.filter((item) => item.tab);
   const extraNav = visibleNav.filter((item) => !item.tab);
   const active = activeHref(pathname);

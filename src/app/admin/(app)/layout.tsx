@@ -14,7 +14,7 @@ export default async function AdminAppLayout({ children }: { children: ReactNode
   if (!session) redirect("/admin/login");
 
   return (
-    <AdminFrame appVersion={packageJson.version} identity={session.userName || session.mobile} permissions={session.permissions} roleName={session.roleName}>
+    <AdminFrame appVersion={packageJson.version} identity={session.userName || session.mobile} permissions={session.permissions} roleCode={session.role} roleName={session.roleName}>
       {children}
     </AdminFrame>
   );

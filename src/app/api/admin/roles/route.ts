@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getAdminSession, hasAdminPermission, clearAdminSessionCache } from "@/lib/auth/admin";
+import { getAdminSession, getSuperAdminSession, clearAdminSessionCache } from "@/lib/auth/admin";
 import { createDatabaseClient, recordAuditLog } from "@/lib/mongodb";
 
 const ROLE_CODE_RE = /^[a-z][a-z0-9_]{1,40}$/;
@@ -57,7 +57,7 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const session = await hasAdminPermission("roles.manage");
+  const session = await getSuperAdminSession();
   if (!session) {
     return NextResponse.json({ error: "Forbidden." }, { status: 403 });
   }
