@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { compressImageToMaxBytes } from "@/lib/image-compress";
-import { AlertIcon, CameraIcon, FileIcon } from "@/components/admin/icons";
+import { AlertIcon, CameraIcon, PdfIcon } from "@/components/admin/icons";
 import {
   AmountInput,
   ChoiceChips,
@@ -17,6 +17,7 @@ import {
   localISO,
   useFmt,
 } from "@/components/admin/simple-ui";
+import { FolderSelect } from "@/components/admin/folder-select";
 import { useI18n } from "@/lib/i18n/client";
 
 export type Expense = {
@@ -27,6 +28,7 @@ export type Expense = {
   proof_path: string | null;
   proof_url: string | null;
   expense_at: string;
+  folder_id?: string | null;
   created_at: string;
   created_by?: string | null;
   created_by_name?: string;
@@ -54,6 +56,7 @@ export function ExpenseFormSheet({
 }: {
   open: boolean;
   editing: Expense | null;
+  /** Folder chosen beforehand when adding a new entry. */
   folderId?: string | null;
   descriptionSuggestions?: string[];
   onClose: () => void;
@@ -109,6 +112,7 @@ function ExpenseFields({
   const [description, setDescription] = useState(editing?.description ?? "");
   const [amount, setAmount] = useState(editing ? String(editing.amount) : "");
   const [mode, setMode] = useState(editing?.mode || "offline");
+  const [folder, setFolder] = useState(editing ? editing.folder_id ?? null : folderId);
   const [expenseAt, setExpenseAt] = useState(editing ? editing.expense_at.slice(0, 10) : localISO());
   const [proofFile, setProofFile] = useState<File | null>(null);
   const [proofPreviewUrl, setProofPreviewUrl] = useState<string | null>(editing?.proof_url ?? null);
@@ -217,7 +221,7 @@ function ExpenseFields({
           expense_at: expenseAt,
           proof_path: uploadedPath,
           proof_url: uploadedUrl,
-          ...(editing ? {} : { folder_id: folderId }),
+          folder_id: folder,
         }),
       });
       const json = (await res.json().catch(() => ({}))) as { error?: string };
@@ -261,6 +265,9 @@ function ExpenseFields({
           {descriptionSuggestions.map((n) => <option key={n} value={n} />)}
         </datalist>
       </Field>
+      <Field hint={t("optional")} label={t("folderLabel")}>
+        <FolderSelect onChange={setFolder} value={folder} />
+      </Field>
       <Field label={t("howPaid")}>
         <ChoiceChips name={t("howPaid")} onChange={setMode} options={fmt.modeOptions} value={mode} />
       </Field>
@@ -282,7 +289,7 @@ function ExpenseFields({
           <div className="s-proof">
             <a aria-label={t("billPhotoAlt")} href={proofPreviewUrl} rel="noreferrer" target="_blank">
               {proofIsPdf ? (
-                <span className="s-proof-pdf"><FileIcon size={28} /> PDF</span>
+                <span className="s-proof-pdf"><PdfIcon size={28} /> PDF</span>
               ) : (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img alt={t("billPhotoAlt")} className="s-proof-thumb" src={proofPreviewUrl} />

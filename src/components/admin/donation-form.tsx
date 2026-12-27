@@ -17,6 +17,7 @@ import {
   useFmt,
 } from "@/components/admin/simple-ui";
 import { AlertIcon } from "@/components/admin/icons";
+import { FolderSelect } from "@/components/admin/folder-select";
 import { useI18n } from "@/lib/i18n/client";
 
 export type Donation = {
@@ -27,6 +28,7 @@ export type Donation = {
   receipt_no: string | null;
   notes: string | null;
   donated_at: string;
+  folder_id?: string | null;
   created_at: string;
   created_by?: string | null;
   created_by_name?: string;
@@ -51,6 +53,7 @@ export function DonationFormSheet({
   open: boolean;
   /** The donation being changed, or null to add a new one. */
   editing: Donation | null;
+  /** Folder chosen beforehand when adding a new entry. */
   folderId?: string | null;
   nameSuggestions?: string[];
   onClose: () => void;
@@ -111,6 +114,7 @@ function DonationFields({
   const [amount, setAmount] = useState(editing ? String(editing.amount) : "");
   const [mode, setMode] = useState(editing?.mode || "offline");
   const [receiptNo, setReceiptNo] = useState(editing?.receipt_no ?? "");
+  const [folder, setFolder] = useState(editing ? editing.folder_id ?? null : folderId);
   const [notes, setNotes] = useState(editing?.notes ?? "");
   const [donatedAt, setDonatedAt] = useState(editing ? editing.donated_at.slice(0, 10) : localISO());
   const [errors, setErrors] = useState<DonationErrors>({});
@@ -131,7 +135,7 @@ function DonationFields({
       amount: checkAmount(amount, t),
       donor: checkText(donorName, t, { required: true, max: 120, requiredKey: "enterDonor" }),
       date: checkDate(donatedAt, t),
-      receipt: checkText(receiptNo, t, { max: 50 }),
+      receipt: checkText(receiptNo, t, { required: true, max: 50, requiredKey: "enterReceipt" }),
       notes: checkText(notes, t, { max: 500 }),
     };
     for (const k of Object.keys(next) as (keyof DonationErrors)[]) if (!next[k]) delete next[k];
@@ -158,10 +162,10 @@ function DonationFields({
           donor_name: donorName.trim(),
           amount: value,
           mode,
-          receipt_no: receiptNo.trim() || null,
+          receipt_no: receiptNo.trim(),
           notes: notes.trim() || null,
           donated_at: donatedAt,
-          ...(editing ? {} : { folder_id: folderId }),
+          folder_id: folder,
         }),
       });
       const json = (await res.json().catch(() => ({}))) as { error?: string };
@@ -206,6 +210,9 @@ function DonationFields({
           {nameSuggestions.map((n) => <option key={n} value={n} />)}
         </datalist>
       </Field>
+      <Field hint={t("optional")} label={t("folderLabel")}>
+        <FolderSelect onChange={setFolder} value={folder} />
+      </Field>
       <Field label={t("howPaid")}>
         <ChoiceChips name={t("howPaid")} onChange={setMode} options={fmt.modeOptions} value={mode} />
       </Field>
@@ -213,7 +220,7 @@ function DonationFields({
         <DatePicker onChange={edit("date", setDonatedAt)} value={donatedAt} />
       </Field>
 
-      <Field error={errors.receipt} hint={t("optional")} label={t("receiptNumber")}>
+      <Field error={errors.receipt} label={t("receiptNumber")}>
         <input
           aria-invalid={Boolean(errors.receipt) || undefined}
           className="s-input"

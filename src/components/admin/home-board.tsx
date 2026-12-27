@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useCallback, useState } from "react";
-import { FolderFormSheet, type Folder } from "@/components/admin/folder-form";
-import { ChevronRightIcon, FileIcon, PlusIcon } from "@/components/admin/icons";
+import { FolderFormSheet } from "@/components/admin/folder-form";
+import type { FolderRow } from "@/components/admin/folders-board";
+import { ChevronRightIcon, FolderIcon, PlusIcon } from "@/components/admin/icons";
 import {
   EmptyState,
   ListSkeleton,
@@ -13,8 +14,6 @@ import {
 import { pickFolderName } from "@/lib/folder-name";
 import { useI18n } from "@/lib/i18n/client";
 import { revalidateMatching, useCachedJson } from "@/lib/use-cached-json";
-
-type FolderRow = Folder & { totalIncome: number; totalExpense: number; netBalance: number };
 
 export function HomeBoard({ canManageFolders }: { canManageFolders: boolean }) {
   const { t, lang } = useI18n();
@@ -50,7 +49,7 @@ export function HomeBoard({ canManageFolders }: { canManageFolders: boolean }) {
             {folders.map((f) => (
               <Link className="s-entry" href={`/admin/folders/${f.id}`} key={f.id}>
                 <span className="s-entry-avatar">
-                  <FileIcon size={22} />
+                  <FolderIcon size={22} />
                 </span>
                 <span className="s-entry-text">
                   <span className="s-entry-title">{pickFolderName(f, lang)}</span>

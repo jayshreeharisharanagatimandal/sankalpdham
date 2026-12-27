@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { CloseIcon, SearchIcon } from "@/components/admin/icons";
+import { CloseIcon, FilterIcon, SearchIcon } from "@/components/admin/icons";
 import { ChoiceChips, localISO, useFmt } from "@/components/admin/simple-ui";
+import { FolderFilter } from "@/components/admin/folder-select";
 import { useI18n } from "@/lib/i18n/client";
 
 export type Period = "all" | "this-month" | "last-month" | "this-year" | "custom";
@@ -26,6 +27,8 @@ export function useListFilters(defaultPeriod: Period) {
   });
   const [customTo, setCustomTo] = useState(() => localISO());
   const [mode, setMode] = useState("all");
+  /** A folder id, NO_FOLDER, or "" for all. */
+  const [folder, setFolder] = useState("");
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
 
@@ -43,22 +46,24 @@ export function useListFilters(defaultPeriod: Period) {
     if (from) p.from = from;
     if (to) p.to = to;
     if (mode !== "all") p.mode = mode;
+    if (folder) p.folder = folder;
     if (search) p.q = search;
     return p;
-  }, [from, to, mode, search]);
+  }, [from, to, mode, folder, search]);
 
-  const active = period !== defaultPeriod || mode !== "all" || Boolean(search);
+  const active = period !== defaultPeriod || mode !== "all" || Boolean(folder || search);
 
   function clear() {
     setPeriod(defaultPeriod);
     setMode("all");
+    setFolder("");
     setSearchInput("");
     setSearch("");
   }
 
   return {
     period, setPeriod, customFrom, setCustomFrom, customTo, setCustomTo,
-    mode, setMode, searchInput, setSearchInput,
+    mode, setMode, folder, setFolder, searchInput, setSearchInput,
     from, to, params, active, clear,
   };
 }
@@ -113,11 +118,7 @@ export function FilterBar({
           title={t("filters")}
           type="button"
         >
-          <svg aria-hidden="true" fill="none" height="20" stroke="currentColor" strokeLinecap="round" strokeWidth="1.8" viewBox="0 0 24 24" width="20">
-            <path d="M4 7h10M18 7h2M4 17h4M12 17h8" />
-            <circle cx="16" cy="7" r="2.2" />
-            <circle cx="10" cy="17" r="2.2" />
-          </svg>
+          <FilterIcon size={20} />
           {f.mode !== "all" && <span className="s-filter-count">1</span>}
         </button>
       </div>
@@ -136,6 +137,8 @@ export function FilterBar({
           </button>
         ))}
       </div>
+
+      <FolderFilter onChange={f.setFolder} value={f.folder} />
 
       {f.period === "custom" && (
         <div className="s-two-col s-filter-dates">

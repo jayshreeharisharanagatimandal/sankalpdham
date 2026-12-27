@@ -28,7 +28,7 @@ export async function PATCH(request: Request, context: Context) {
   if (!existing) return jsonError("Expense not found.", 404);
 
   const { data, error } = await scopeEntries(
-    admin.from("expenses").update({ ...fields, ...editedEntryFields(session) }).eq("id", id),
+    admin.from("expenses").update({ ...fields, ...editedEntryFields(body, session) }).eq("id", id),
     session,
     "expenses",
   ).select().maybeSingle();

@@ -74,8 +74,14 @@ export async function DELETE(_request: Request, context: Context) {
   const { id } = await context.params;
   if (!UUID_RE.test(id)) return jsonError("Invalid id.", 400);
 
-  const { error } = await createDatabaseClient().from("folders").delete().eq("id", id);
+  const admin = createDatabaseClient();
+  const { error } = await admin.from("folders").delete().eq("id", id);
   if (error) return jsonError("Failed to delete folder.", 500);
+  // The entries stay; they just no longer belong to a folder.
+  await Promise.all([
+    admin.from("donations").update({ folder_id: null }).eq("folder_id", id),
+    admin.from("expenses").update({ folder_id: null }).eq("folder_id", id),
+  ]);
 
   await recordAuditLog({ actorId: session.userId, action: "folder.deleted", details: { id } });
   return NextResponse.json({ ok: true });

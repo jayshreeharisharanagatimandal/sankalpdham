@@ -1,40 +1,19 @@
 import { NextResponse } from "next/server";
 import { forbidden, jsonError, readPage } from "@/lib/api";
 import { hasAdminPermission, type AdminSession } from "@/lib/auth/admin";
-import { attachEntryAuditNames, filterEntries, scopeEntries, sortEntries, type EntryKind } from "@/lib/entries";
+import { filterEntries, scopeEntries, sortEntries, type EntryKind } from "@/lib/entries";
 import { createDatabaseClient } from "@/lib/mongodb";
 
-/** One page of matching entries, plus the total of all of them split by payment type. */
+/** One page of matching entries, plus the count and total amount of all of them. */
 async function loadSide(kind: EntryKind, session: AdminSession, params: URLSearchParams, page: number, perPage: number) {
   const matching = () => filterEntries(scopeEntries(createDatabaseClient().from(kind), session, kind), kind, params);
   const start = (page - 1) * perPage;
   const [list, sums] = await Promise.all([
     sortEntries(matching(), kind).range(start, start + perPage - 1),
-    matching().sumAmounts("mode"),
+    matching().sumAmounts(),
   ]);
   if (list.error || sums.error) return null;
-
-  const byMode: Record<string, number> = {};
-  let amount = 0;
-  let count = 0;
-  for (const row of sums.data) {
-    const mode = row.key || "offline";
-    byMode[mode] = (byMode[mode] ?? 0) + row.total;
-    amount += row.total;
-    count += row.count;
-  }
-
-  return {
-    amount,
-    byMode,
-    paged: {
-      items: await attachEntryAuditNames(list.data),
-      total: count,
-      page,
-      perPage,
-      totalPages: Math.max(1, Math.ceil(count / perPage)),
-    },
-  };
+  return { items: list.data, total: sums.data[0]?.count ?? 0, amount: sums.data[0]?.total ?? 0 };
 }
 
 export async function GET(request: Request) {
@@ -42,10 +21,11 @@ export async function GET(request: Request) {
   if (!session) return forbidden();
 
   const { searchParams } = new URL(request.url);
+  const page = readPage(searchParams.get("page"));
   const perPage = Math.min(50, Math.max(5, parseInt(searchParams.get("perPage") ?? "15", 10) || 15));
   const [income, expenses] = await Promise.all([
-    loadSide("donations", session, searchParams, readPage(searchParams.get("incomePage")), perPage),
-    loadSide("expenses", session, searchParams, readPage(searchParams.get("expensePage")), perPage),
+    loadSide("donations", session, searchParams, page, perPage),
+    loadSide("expenses", session, searchParams, page, perPage),
   ]);
   if (!income || !expenses) return jsonError("Failed to load analytics data.", 500);
 
@@ -54,12 +34,10 @@ export async function GET(request: Request) {
       totalIncome: income.amount,
       totalExpense: expenses.amount,
       netBalance: income.amount - expenses.amount,
-      incomeCount: income.paged.total,
-      expenseCount: expenses.paged.total,
-      incomeByMode: income.byMode,
-      expenseByMode: expenses.byMode,
+      incomeCount: income.total,
+      expenseCount: expenses.total,
     },
-    income: income.paged,
-    expenses: expenses.paged,
+    income: { items: income.items, total: income.total },
+    expenses: { items: expenses.items, total: expenses.total },
   });
 }

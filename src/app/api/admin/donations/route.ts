@@ -41,7 +41,7 @@ export async function POST(request: Request) {
   const body = await readJson(request);
   if (!body) return invalidBody();
   const fields = readDonation(body);
-  if (!fields) return jsonError("Donor name and a positive amount are required.", 400);
+  if (!fields) return jsonError("Donor name, receipt number and a positive amount are required.", 400);
 
   const { data, error } = await createDatabaseClient()
     .from("donations")

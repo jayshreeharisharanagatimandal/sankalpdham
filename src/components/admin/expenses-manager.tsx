@@ -2,7 +2,7 @@
 
 import { useCallback, useMemo, useState } from "react";
 import { ExpenseFormSheet, isPdfPath, type Expense } from "@/components/admin/expense-form";
-import { EditIcon, OutIcon, FileIcon, PlusIcon, TrashIcon } from "@/components/admin/icons";
+import { EditIcon, OutIcon, PdfIcon, PlusIcon, TrashIcon } from "@/components/admin/icons";
 import {
   ConfirmDialog,
   DetailRow,
@@ -21,6 +21,7 @@ import {
   useToast,
 } from "@/components/admin/simple-ui";
 import { FilterBar, useListFilters } from "@/components/admin/filter-bar";
+import { NO_FOLDER, useFolders } from "@/components/admin/folder-select";
 import { useI18n } from "@/lib/i18n/client";
 import { revalidateMatching, useCachedJson } from "@/lib/use-cached-json";
 
@@ -29,7 +30,7 @@ type LoadResult = { expenses?: Expense[]; total?: number; totalAmount?: number; 
 const LIST_URL = "/api/admin/expenses";
 
 /** After saving: refresh this list and anything else showing money (Home, Reports). */
-const refreshLists = () => revalidateMatching("/api/admin/analytics", LIST_URL);
+const refreshLists = () => revalidateMatching("/api/admin/analytics", "/api/admin/folders", LIST_URL);
 
 export function ExpensesManager({ canWrite, startAdding = false }: { canWrite: boolean; startAdding?: boolean }) {
   const filters = useListFilters("all");
@@ -47,6 +48,7 @@ export function ExpensesManager({ canWrite, startAdding = false }: { canWrite: b
   const [toast, showToast] = useToast();
   const { t } = useI18n();
   const fmt = useFmt();
+  const { folderName } = useFolders();
 
   function openAdd() {
     setEditing(null);
@@ -141,7 +143,7 @@ export function ExpensesManager({ canWrite, startAdding = false }: { canWrite: b
                   key={x.id}
                   kind="out"
                   onClick={() => setViewing(x)}
-                  subtitle={[fmt.mode(x.mode), x.proof_url && t("billAttached"), x.created_by_name].filter(Boolean).join(" · ")}
+                  subtitle={[folderName(x.folder_id), fmt.mode(x.mode), x.proof_url && t("billAttached"), x.created_by_name].filter(Boolean).join(" · ")}
                   title={x.description}
                 />
               ))}
@@ -182,13 +184,14 @@ export function ExpensesManager({ canWrite, startAdding = false }: { canWrite: b
             </div>
             <div className="s-details">
               <DetailRow label={t("date")}>{fmt.dayWithDate(viewing.expense_at)}</DetailRow>
+              <DetailRow label={t("folderLabel")}>{folderName(viewing.folder_id) ?? t("noFolder")}</DetailRow>
               <DetailRow label={t("paidBy")}>{fmt.mode(viewing.mode)}</DetailRow>
               <HistoryRows entry={viewing} />
             </div>
             {viewing.proof_url ? (
               isPdfPath(viewing.proof_path) ? (
                 <a className="s-btn s-btn-ghost s-btn-block" href={viewing.proof_url} rel="noreferrer" target="_blank">
-                  <FileIcon size={20} /> {t("openBillPdf")}
+                  <PdfIcon size={20} /> {t("openBillPdf")}
                 </a>
               ) : (
                 <a href={viewing.proof_url} rel="noreferrer" target="_blank">
@@ -206,6 +209,7 @@ export function ExpensesManager({ canWrite, startAdding = false }: { canWrite: b
       <ExpenseFormSheet
         descriptionSuggestions={descriptionSuggestions}
         editing={editing}
+        folderId={filters.folder && filters.folder !== NO_FOLDER ? filters.folder : null}
         onClose={closeForm}
         onSaveFailed={(message) => setSaveResult({ kind: "error", message })}
         onSaved={handleSaved}

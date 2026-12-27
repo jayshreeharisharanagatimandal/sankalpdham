@@ -1,11 +1,10 @@
 import { periodBounds } from "@/components/admin/filter-bar";
 
 /** Address of one page of report data. */
-export const reportUrl = (filters: Record<string, string>, incomePage = 1, expensePage = 1) =>
+export const reportUrl = (filters: Record<string, string>, page = 1) =>
   `/api/admin/analytics?${new URLSearchParams({
     perPage: "20",
-    incomePage: String(incomePage),
-    expensePage: String(expensePage),
+    page: String(page),
     ...filters,
   })}`;
 

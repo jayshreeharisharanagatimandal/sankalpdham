@@ -3,7 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { HomeBoard } from "@/components/admin/home-board";
-import { ChevronRightIcon, ShieldIcon, UsersIcon } from "@/components/admin/icons";
+import { ChevronRightIcon, NamasteIcon, ShieldIcon, UsersIcon } from "@/components/admin/icons";
 import { ThemeToggle } from "@/components/admin/theme-toggle";
 import { InstallAppButton } from "@/components/pwa";
 import { siteConfig } from "@/config/site";
@@ -40,7 +40,7 @@ export default async function AdminPage() {
         </div>
         <div className="s-hero-text">
           <span className="s-hero-jay">{t("jay")}</span>
-          <h1 className="s-hero-title">🙏 {greeting}</h1>
+          <h1 className="s-hero-title"><NamasteIcon size={26} /> {greeting}</h1>
           <p className="s-hero-date">{today}</p>
         </div>
       </section>

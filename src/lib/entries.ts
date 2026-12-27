@@ -21,16 +21,19 @@ export function sortEntries(query: MongoQuery, kind: EntryKind) {
   return query.order(DATE_FIELD[kind], { ascending: false }).order("created_at", { ascending: false });
 }
 
-/** Optional filters from the address: from, to (YYYY-MM-DD), mode, q (search). Invalid ones are ignored. */
+/** Optional filters from the address: from, to (YYYY-MM-DD), mode, folder (id or "none"), q (search). Invalid ones are ignored. */
 export function filterEntries(query: MongoQuery, kind: EntryKind, params: URLSearchParams) {
   const from = cleanText(params.get("from"));
   const to = cleanText(params.get("to"));
   const mode = cleanText(params.get("mode"));
+  const folder = cleanText(params.get("folder"));
   const q = cleanText(params.get("q")).slice(0, 100);
 
   if (DATE_RE.test(from)) query.gte(DATE_FIELD[kind], from);
   if (DATE_RE.test(to)) query.lte(DATE_FIELD[kind], to);
   if (PAYMENT_MODES.includes(mode)) query.eq("mode", mode);
+  if (folder === "none") query.eq("folder_id", null);
+  else if (UUID_RE.test(folder)) query.eq("folder_id", folder);
   if (q) query.search(SEARCH_FIELDS[kind], q);
   return query;
 }
@@ -41,15 +44,16 @@ const isPositive = (amount: unknown): amount is number => typeof amount === "num
 const dateOrToday = (value: unknown) => (typeof value === "string" && value ? value : new Date().toISOString().slice(0, 10));
 const modeOrOffline = (value: unknown) => (typeof value === "string" && value ? value : "offline");
 
-/** The donation's fields, or null when the donor name or amount is missing. */
+/** The donation's fields, or null when the donor name, amount or receipt number is missing. */
 export function readDonation(body: Record<string, unknown>) {
   const donor_name = cleanText(body.donor_name);
-  if (!donor_name || !isPositive(body.amount)) return null;
+  const receipt_no = cleanText(body.receipt_no);
+  if (!donor_name || !receipt_no || !isPositive(body.amount)) return null;
   return {
     donor_name,
     amount: body.amount,
     mode: modeOrOffline(body.mode),
-    receipt_no: cleanText(body.receipt_no) || null,
+    receipt_no,
     notes: cleanText(body.notes) || null,
     donated_at: dateOrToday(body.donated_at),
   };
@@ -69,10 +73,12 @@ export function readExpense(body: Record<string, unknown>) {
   };
 }
 
-/** Folder and "who recorded it", saved once when an entry is added. */
+const folderOrNull = (value: unknown) => (typeof value === "string" && UUID_RE.test(value) ? value : null);
+
+/** Folder and "who recorded it", saved when an entry is added. */
 export function newEntryFields(body: Record<string, unknown>, session: AdminSession) {
   return {
-    folder_id: typeof body.folder_id === "string" && UUID_RE.test(body.folder_id) ? body.folder_id : null,
+    folder_id: folderOrNull(body.folder_id),
     created_by: session.userId,
     created_by_name: session.userName || session.mobile,
     updated_by: null,
@@ -80,9 +86,13 @@ export function newEntryFields(body: Record<string, unknown>, session: AdminSess
   };
 }
 
-/** "Who changed it", saved on every edit. */
-export function editedEntryFields(session: AdminSession) {
-  return { updated_by: session.userId, updated_by_name: session.userName || session.mobile };
+/** "Who changed it", saved on every edit, and the new folder when one was sent. */
+export function editedEntryFields(body: Record<string, unknown>, session: AdminSession) {
+  return {
+    ...("folder_id" in body && { folder_id: folderOrNull(body.folder_id) }),
+    updated_by: session.userId,
+    updated_by_name: session.userName || session.mobile,
+  };
 }
 
 /* ─── Names of the people behind an entry ────────────────────── */

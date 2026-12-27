@@ -8,6 +8,7 @@ import { ThemeIconButton, ThemeToggle } from "@/components/admin/theme-toggle";
 import {
   ChartIcon,
   ChevronRightIcon,
+  FolderIcon,
   HomeIcon,
   InIcon,
   LogoutIcon,
@@ -26,6 +27,7 @@ import { preload } from "@/lib/use-cached-json";
 
 type NavHref =
   | "/admin"
+  | "/admin/folders"
   | "/admin/donations"
   | "/admin/expenses"
   | "/admin/analytics"
@@ -43,6 +45,7 @@ type NavDef = {
 
 const NAV_ITEMS: NavDef[] = [
   { href: "/admin", label: "nav.home", perm: "dashboard.view", icon: HomeIcon, tab: true },
+  { href: "/admin/folders", label: "nav.folders", perm: "dashboard.view", icon: FolderIcon, tab: true },
   { href: "/admin/donations", label: "nav.donations", perm: "donations.view", icon: InIcon, tab: true },
   { href: "/admin/expenses", label: "nav.expenses", perm: "expenses.view", icon: OutIcon, tab: true },
   { href: "/admin/analytics", label: "nav.reports", perm: "analytics.view", icon: ChartIcon, tab: true },

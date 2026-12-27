@@ -6,7 +6,7 @@ import { useCallback, useMemo, useState } from "react";
 import { DonationFormSheet, type Donation } from "@/components/admin/donation-form";
 import { ExpenseFormSheet, isPdfPath, type Expense } from "@/components/admin/expense-form";
 import { FolderFormSheet, type Folder } from "@/components/admin/folder-form";
-import { FileIcon, InIcon, OutIcon } from "@/components/admin/icons";
+import { BackIcon, EditIcon, FolderIcon, InIcon, OutIcon, TrashIcon } from "@/components/admin/icons";
 import {
   ChoiceChips,
   ConfirmDialog,
@@ -167,8 +167,8 @@ export function FolderDetail({
         showToast(t("couldNotDelete"), "error");
         return;
       }
-      revalidateMatching("/api/admin/folders");
-      router.replace("/admin");
+      revalidateMatching("/api/admin/");
+      router.replace("/admin/folders");
       router.refresh();
     } catch {
       showToast(t("noInternet"), "error");
@@ -182,16 +182,16 @@ export function FolderDetail({
   return (
     <div className="s-stack">
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
-        <Link className="s-btn s-btn-soft" href="/admin">
-          ← {t("allFolders")}
+        <Link className="s-btn s-btn-soft" href="/admin/folders">
+          <BackIcon size={18} /> {t("allFolders")}
         </Link>
         {perms.manageFolders && folder && (
           <div style={{ display: "flex", gap: 8 }}>
             <button className="s-btn s-btn-soft" onClick={() => setRenaming(true)} type="button">
-              {t("renameFolder")}
+              <EditIcon size={20} /> {t("renameFolder")}
             </button>
             <button className="s-btn s-btn-danger-soft" onClick={() => setConfirmDeleteFolder(true)} type="button">
-              {t("deleteFolder")}
+              <TrashIcon size={20} /> {t("deleteFolder")}
             </button>
           </div>
         )}
@@ -212,7 +212,7 @@ export function FolderDetail({
             className="s-entry-avatar"
             style={{ width: 52, height: 52, flexShrink: 0 }}
           >
-            <FileIcon size={28} />
+            <FolderIcon size={28} />
           </span>
           <div style={{ minWidth: 0, flex: 1 }}>
             <div

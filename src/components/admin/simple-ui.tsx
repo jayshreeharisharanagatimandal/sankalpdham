@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { AlertIcon, CheckIcon, CloseIcon } from "@/components/admin/icons";
+import { AlertIcon, CheckIcon, CloseIcon, EmptyIcon } from "@/components/admin/icons";
 import { useI18n } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/messages";
 
@@ -540,6 +540,7 @@ export function EntryRow({
 export function EmptyState({ title, text }: { title: string; text?: string }) {
   return (
     <div className="s-empty">
+      <span className="s-empty-icon"><EmptyIcon size={30} /></span>
       <p className="s-empty-title">{title}</p>
       {text && <p className="s-empty-text">{text}</p>}
     </div>

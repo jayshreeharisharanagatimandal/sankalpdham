@@ -174,7 +174,6 @@
 .s-stack-sm { display: flex; flex-direction: column; gap: 10px; }
 .s-row { display: flex; gap: 10px; align-items: center; }
 .s-grow { flex: 1; }
-.s-right { text-align: right; }
 .s-muted { color: var(--text-muted); margin: 0; }
 .s-in { color: var(--in); }
 .s-out { color: var(--out); }
@@ -673,25 +672,6 @@
   .s-total-bal { grid-column: 1 / -1; }
   .s-total-value { font-size: 23px; }
 }
-
-.s-bar-row { display: grid; grid-template-columns: 86px 1fr; align-items: center; gap: 10px; }
-.s-bar-label { font-size: 15px; font-weight: 600; color: var(--text-muted); }
-.s-bar-track { height: 18px; border-radius: 999px; background: var(--bg-hover); overflow: hidden; }
-.s-bar { display: block; height: 100%; border-radius: 999px; min-width: 4px; }
-.s-bar-in { background: var(--in-fill); }
-.s-bar-out { background: var(--out-fill); }
-
-.s-mode-table {
-  display: grid;
-  grid-template-columns: 1fr auto auto;
-  column-gap: 18px;
-  row-gap: 10px;
-  font-size: 16px;
-  font-variant-numeric: tabular-nums;
-}
-.s-mode-head { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; color: var(--text-muted); }
-.s-mode-name { font-weight: 600; }
-.s-mode-table .s-in, .s-mode-table .s-out { font-weight: 700; }
 
 .s-book-wrap { padding: 0; overflow-x: auto; }
 .s-book-wrap .ledger-table { font-size: 15px; min-width: 640px; }
@@ -1469,10 +1449,6 @@ body::before {
 .s-sheet-body > .s-stack > *:nth-child(3), .s-sheet-body > form > *:nth-child(3) { animation-delay: .06s; }
 .s-sheet-body > .s-stack > *:nth-child(n+4), .s-sheet-body > form > *:nth-child(n+4) { animation-delay: .09s; }
 
-/* Bars in Reports grow from the left */
-@keyframes s-grow { from { transform: scaleX(0); } }
-.s-bar { transform-origin: left; animation: s-grow .6s cubic-bezier(.2, .8, .2, 1) both; }
-
 /* Respect "reduce motion" */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
@@ -1492,10 +1468,6 @@ html, body { max-width: 100%; overflow-x: clip; }
 
 html { scroll-behavior: smooth; }
 
-/* Payment-type table: amounts may wrap instead of pushing the page wider */
-.s-mode-table { grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, auto); column-gap: 14px; }
-.s-mode-table > * { min-width: 0; overflow-wrap: anywhere; }
-@media (max-width: 400px) { .s-mode-table { font-size: 14px; column-gap: 10px; } }
 .s-total-value, .s-summary-value, .s-entry-amount, .s-detail-amount, .s-month-value { overflow-wrap: anywhere; }
 .s-entry-amount { max-width: 45%; text-align: right; white-space: normal; }
 
@@ -1756,3 +1728,59 @@ button, a, label, [role="tab"], [role="radio"], [role="switch"] { touch-action: 
   .s-login-logo { display: block; width: 50px; margin: 0; }
   .s-login-text { display: block; }
 }
+
+/* ═══════════════════════════════════════════════════════════
+   ICONS
+   ═══════════════════════════════════════════════════════════ */
+.s-entry > svg { flex-shrink: 0; color: var(--text-muted); opacity: .7; }
+/* Tinted tile behind folder / settings icons (people keep the round letter badge) */
+.s-entry-avatar:has(> svg) {
+  border-radius: 14px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25);
+}
+.s-hero-title svg { display: inline-block; vertical-align: -4px; color: var(--accent); }
+.s-total-label svg { display: inline-block; vertical-align: -4px; }
+.s-total-in .s-total-label svg { color: var(--in); }
+.s-total-out .s-total-label svg { color: var(--out); }
+.s-total-bal .s-total-label svg { color: var(--accent); }
+.s-empty-icon {
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  margin: 0 auto 12px;
+  border-radius: 18px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+select.s-input {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-right: 44px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256' fill='%23a5795f'%3E%3Cpath d='M216.49,104.49l-80,80a12,12,0,0,1-17,0l-80-80a12,12,0,0,1,17-17L128,159l71.51-71.52a12,12,0,0,1,17,17Z'/%3E%3C/svg%3E") !important;
+  background-repeat: no-repeat !important;
+  background-position: right 16px center !important;
+  background-size: 16px !important;
+}
+/* The search box has its own clear button */
+.s-search input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
+/* Dark: the chosen chip keeps its colour, so its tick and text stay readable */
+:root[data-theme="dark"] .s-chip.active { background: var(--accent); border-color: var(--accent); }
+
+/* ═══════════════════════════════════════════════════════════
+   FOLDERS PAGE
+   ═══════════════════════════════════════════════════════════ */
+.s-folder-new { align-self: flex-start; }
+.s-folder-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 14px; }
+.s-folder-card { display: flex; flex-direction: column; gap: 14px; padding: 16px; }
+.s-folder-open { display: flex; align-items: center; gap: 12px; color: inherit; }
+.s-folder-open > svg { flex-shrink: 0; color: var(--text-muted); }
+.s-folder-name { font-size: 18px; font-weight: 800; line-height: 1.25; overflow-wrap: anywhere; }
+.s-folder-totals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.s-folder-totals span { display: flex; flex-direction: column; gap: 2px; }
+.s-folder-totals small { font-size: 13px; color: var(--text-muted); }
+.s-folder-totals strong { font-size: 16px; overflow-wrap: anywhere; }
+.s-folder-add { display: flex; gap: 10px; margin-top: auto; }
+.s-folder-add .s-btn { flex: 1; min-width: 0; padding: 0 10px; }

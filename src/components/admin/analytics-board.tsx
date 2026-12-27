@@ -2,15 +2,13 @@
 
 import { useMemo, useState } from "react";
 import {
-  ChoiceChips,
   EmptyState,
-  EntryRow,
   formatMoney,
-  groupByDay,
   ListSkeleton,
   Skeleton,
   useFmt,
 } from "@/components/admin/simple-ui";
+import { BalanceIcon, InIcon, OutIcon } from "@/components/admin/icons";
 import type { Donation } from "@/components/admin/donation-form";
 import type { Expense } from "@/components/admin/expense-form";
 import { FilterBar, useListFilters, type Period } from "@/components/admin/filter-bar";
@@ -19,8 +17,8 @@ import { useI18n } from "@/lib/i18n/client";
 import { useCachedJson } from "@/lib/use-cached-json";
 import type { MessageKey } from "@/lib/i18n/messages";
 
-type DonationRow = Pick<Donation, "id" | "donor_name" | "amount" | "mode" | "donated_at" | "created_by_name">;
-type ExpenseRow = Pick<Expense, "id" | "description" | "amount" | "mode" | "expense_at" | "created_by_name">;
+type DonationRow = Pick<Donation, "id" | "donor_name" | "amount" | "donated_at">;
+type ExpenseRow = Pick<Expense, "id" | "description" | "amount" | "expense_at">;
 
 type Paged<T> = { items: T[]; total: number };
 
@@ -31,8 +29,6 @@ type AnalyticsResponse = {
     netBalance: number;
     incomeCount: number;
     expenseCount: number;
-    incomeByMode: Record<string, number>;
-    expenseByMode: Record<string, number>;
   };
   income: Paged<DonationRow>;
   expenses: Paged<ExpenseRow>;
@@ -69,11 +65,9 @@ async function fetchAnalytics(url: string) {
 export function AnalyticsBoard() {
   const filters = useListFilters("this-month");
   const { period, from, to } = filters;
-  const [tab, setTab] = useState<"in" | "out" | "book">("in");
 
-  const [more, setMore] = useState<{ url: string; income: DonationRow[]; expenses: ExpenseRow[]; incomePage: number; expensePage: number }>(
-    { url: "", income: [], expenses: [], incomePage: 1, expensePage: 1 },
-  );
+  /** Pages after the first, kept only while the filters stay the same. */
+  const [more, setMore] = useState<{ url: string; page: number; income: DonationRow[]; expenses: ExpenseRow[] }>({ url: "", page: 1, income: [], expenses: [] });
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreError, setMoreError] = useState("");
   const { t, locale } = useI18n();
@@ -83,26 +77,22 @@ export function AnalyticsBoard() {
   const first = useCachedJson<AnalyticsResponse>(firstPageUrl);
   const data = first.data;
   const loading = first.loading;
-  const extra = more.url === firstPageUrl ? more : { url: firstPageUrl, income: [], expenses: [], incomePage: 1, expensePage: 1 };
+  const extra = more.url === firstPageUrl ? more : { url: firstPageUrl, page: 1, income: [], expenses: [] };
   const income = useMemo(() => [...(data?.income.items ?? []), ...extra.income], [data, extra.income]);
   const expenses = useMemo(() => [...(data?.expenses.items ?? []), ...extra.expenses], [data, extra.expenses]);
   const error = first.error || (more.url === firstPageUrl ? moreError : "");
 
-  async function showMore(which: "in" | "out") {
+  const hasMore = income.length < (data?.income.total ?? 0) || expenses.length < (data?.expenses.total ?? 0);
+
+  async function showMore() {
     setLoadingMore(true);
     setMoreError("");
     try {
-      if (which === "in") {
-        const next = extra.incomePage + 1;
-        const json = await fetchAnalytics(reportUrl(filters.params, next, 1));
-        setMore({ ...extra, income: [...extra.income, ...json.income.items], incomePage: next });
-      } else {
-        const next = extra.expensePage + 1;
-        const json = await fetchAnalytics(reportUrl(filters.params, 1, next));
-        setMore({ ...extra, expenses: [...extra.expenses, ...json.expenses.items], expensePage: next });
-      }
+      const page = extra.page + 1;
+      const json = await fetchAnalytics(reportUrl(filters.params, page));
+      setMore({ url: firstPageUrl, page, income: [...extra.income, ...json.income.items], expenses: [...extra.expenses, ...json.expenses.items] });
     } catch {
-      setMore({ ...extra });
+      setMore(extra);
       setMoreError(t("couldNotLoadMore"));
     } finally {
       setLoadingMore(false);
@@ -110,8 +100,6 @@ export function AnalyticsBoard() {
   }
 
   const s = data?.summary;
-  const maxSide = Math.max(s?.totalIncome ?? 0, s?.totalExpense ?? 0, 1);
-  const modes = Array.from(new Set([...Object.keys(s?.incomeByMode ?? {}), ...Object.keys(s?.expenseByMode ?? {})]));
 
   return (
     <div className="s-stack">
@@ -124,135 +112,30 @@ export function AnalyticsBoard() {
       {/* Big numbers */}
       <div className="s-totals">
         <div className="s-total s-total-in">
-          <span className="s-total-label">{t("received")}</span>
+          <span className="s-total-label"><InIcon size={20} /> {t("received")}</span>
           {loading ? <Skeleton height={30} width="75%" /> : <span className="s-total-value">{formatMoney(s?.totalIncome ?? 0)}</span>}
           <span className="s-total-sub">{t("donationsCount", { n: s?.incomeCount ?? 0 })}</span>
         </div>
         <div className="s-total s-total-out">
-          <span className="s-total-label">{t("spent")}</span>
+          <span className="s-total-label"><OutIcon size={20} /> {t("spent")}</span>
           {loading ? <Skeleton height={30} width="75%" /> : <span className="s-total-value">{formatMoney(s?.totalExpense ?? 0)}</span>}
           <span className="s-total-sub">{t("expensesCount", { n: s?.expenseCount ?? 0 })}</span>
         </div>
         <div className={`s-total s-total-bal${(s?.netBalance ?? 0) < 0 ? " negative" : ""}`}>
-          <span className="s-total-label">{(s?.netBalance ?? 0) < 0 ? t("shortBy") : t("balanceLeft")}</span>
+          <span className="s-total-label"><BalanceIcon size={20} /> {(s?.netBalance ?? 0) < 0 ? t("shortBy") : t("balanceLeft")}</span>
           {loading ? <Skeleton height={30} width="45%" /> : <span className="s-total-value">{formatMoney(Math.abs(s?.netBalance ?? 0))}</span>}
           <span className="s-total-sub">{t("receivedMinusSpent")}</span>
         </div>
       </div>
 
-      {/* Simple comparison bars */}
-      {loading && !s && (
-        <div className="s-card s-stack-sm">
-          <Skeleton height={18} width={160} />
-          <Skeleton height={18} />
-          <Skeleton height={18} width="80%" />
-        </div>
-      )}
-      {s && (s.totalIncome > 0 || s.totalExpense > 0) && (
-        <div className="s-card s-stack-sm">
-          <h3 className="s-card-title">{t("receivedVsSpent")}</h3>
-          <div className="s-bar-row">
-            <span className="s-bar-label">{t("received")}</span>
-            <span className="s-bar-track"><span className="s-bar s-bar-in" style={{ width: `${(s.totalIncome / maxSide) * 100}%` }} /></span>
-          </div>
-          <div className="s-bar-row">
-            <span className="s-bar-label">{t("spent")}</span>
-            <span className="s-bar-track"><span className="s-bar s-bar-out" style={{ width: `${(s.totalExpense / maxSide) * 100}%` }} /></span>
-          </div>
-
-          {modes.length > 0 && (
-            <>
-              <h3 className="s-card-title" style={{ marginTop: 12 }}>{t("byPaymentType")}</h3>
-              <div className="s-mode-table">
-                <span className="s-mode-head">{t("type")}</span>
-                <span className="s-mode-head s-right">{t("received")}</span>
-                <span className="s-mode-head s-right">{t("spent")}</span>
-                {modes.map((m) => (
-                  <ModeRow
-                    key={m}
-                    label={fmt.mode(m)}
-                    received={s.incomeByMode[m] ?? 0}
-                    spent={s.expenseByMode[m] ?? 0}
-                  />
-                ))}
-              </div>
-            </>
-          )}
-        </div>
-      )}
-
-      {/* Lists */}
-      <ChoiceChips
-        name={t("accountBook")}
-        onChange={(v) => setTab(v as "in" | "out" | "book")}
-        options={[
-          { value: "in", label: t("tabDonations", { n: s?.incomeCount ?? 0 }) },
-          { value: "out", label: t("tabExpenses", { n: s?.expenseCount ?? 0 }) },
-          { value: "book", label: t("accountBook") },
-        ]}
-        value={tab}
-      />
-
-      {loading ? (
-        <ListSkeleton groups={2} rows={3} />
-      ) : tab === "in" ? (
-        income.length === 0 ? (
-          <EmptyState title={t("noDonationsPeriod")} />
-        ) : (
-          <>
-            {groupByDay(income, (r) => r.donated_at).map((g) => (
-              <section className="s-group" key={g.day}>
-                <h3 className="s-group-title">{fmt.day(g.day)}</h3>
-                <div className="s-list">
-                  {g.items.map((r) => (
-                    <EntryRow amount={Number(r.amount)} key={r.id} kind="in" subtitle={[fmt.mode(r.mode), r.created_by_name].filter(Boolean).join(" · ")} title={r.donor_name} />
-                  ))}
-                </div>
-              </section>
-            ))}
-            {income.length < (data?.income.total ?? 0) && (
-              <button className="s-btn s-btn-ghost s-btn-block" disabled={loadingMore} onClick={() => void showMore("in")} type="button">
-                {loadingMore ? t("loading") : t("showMore")}
-              </button>
-            )}
-          </>
-        )
-      ) : tab === "out" ? (
-        expenses.length === 0 ? (
-          <EmptyState title={t("noExpensesPeriod")} />
-        ) : (
-          <>
-            {groupByDay(expenses, (r) => r.expense_at).map((g) => (
-              <section className="s-group" key={g.day}>
-                <h3 className="s-group-title">{fmt.day(g.day)}</h3>
-                <div className="s-list">
-                  {g.items.map((r) => (
-                    <EntryRow amount={Number(r.amount)} key={r.id} kind="out" subtitle={[fmt.mode(r.mode), r.created_by_name].filter(Boolean).join(" · ")} title={r.description} />
-                  ))}
-                </div>
-              </section>
-            ))}
-            {expenses.length < (data?.expenses.total ?? 0) && (
-              <button className="s-btn s-btn-ghost s-btn-block" disabled={loadingMore} onClick={() => void showMore("out")} type="button">
-                {loadingMore ? t("loading") : t("showMore")}
-              </button>
-            )}
-          </>
-        )
-      ) : (
-        <AccountBook expenses={expenses} income={income} summary={s} />
+      <h2 className="s-section-title">{t("accountBook")}</h2>
+      {loading ? <ListSkeleton rows={4} /> : <AccountBook expenses={expenses} income={income} summary={s} />}
+      {hasMore && (
+        <button className="s-btn s-btn-ghost s-btn-block" disabled={loadingMore} onClick={() => void showMore()} type="button">
+          {loadingMore ? t("loading") : t("showMore")}
+        </button>
       )}
     </div>
-  );
-}
-
-function ModeRow({ label, received, spent }: { label: string; received: number; spent: number }) {
-  return (
-    <>
-      <span className="s-mode-name">{label}</span>
-      <span className="s-right s-in">{received ? formatMoney(received) : "—"}</span>
-      <span className="s-right s-out">{spent ? formatMoney(spent) : "—"}</span>
-    </>
   );
 }
 

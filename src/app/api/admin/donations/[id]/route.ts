@@ -16,11 +16,11 @@ export async function PATCH(request: Request, context: Context) {
   const body = await readJson(request);
   if (!body) return invalidBody();
   const fields = readDonation(body);
-  if (!fields) return jsonError("Donor name and a positive amount are required.", 400);
+  if (!fields) return jsonError("Donor name, receipt number and a positive amount are required.", 400);
 
   const admin = createDatabaseClient();
   const { data, error } = await scopeEntries(
-    admin.from("donations").update({ ...fields, ...editedEntryFields(session) }).eq("id", id),
+    admin.from("donations").update({ ...fields, ...editedEntryFields(body, session) }).eq("id", id),
     session,
     "donations",
   ).select().maybeSingle();

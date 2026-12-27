@@ -21,6 +21,7 @@ import {
   useToast,
 } from "@/components/admin/simple-ui";
 import { FilterBar, useListFilters } from "@/components/admin/filter-bar";
+import { NO_FOLDER, useFolders } from "@/components/admin/folder-select";
 import { useI18n } from "@/lib/i18n/client";
 import { revalidateMatching, useCachedJson } from "@/lib/use-cached-json";
 
@@ -29,7 +30,7 @@ type LoadResult = { donations?: Donation[]; total?: number; totalAmount?: number
 const LIST_URL = "/api/admin/donations";
 
 /** After saving: refresh this list and anything else showing money (Home, Reports). */
-const refreshLists = () => revalidateMatching("/api/admin/analytics", LIST_URL);
+const refreshLists = () => revalidateMatching("/api/admin/analytics", "/api/admin/folders", LIST_URL);
 
 export function DonationsManager({ canWrite, startAdding = false }: { canWrite: boolean; startAdding?: boolean }) {
   const filters = useListFilters("all");
@@ -47,6 +48,7 @@ export function DonationsManager({ canWrite, startAdding = false }: { canWrite: 
   const [toast, showToast] = useToast();
   const { t } = useI18n();
   const fmt = useFmt();
+  const { folderName } = useFolders();
 
   function openAdd() {
     setEditing(null);
@@ -141,7 +143,7 @@ export function DonationsManager({ canWrite, startAdding = false }: { canWrite: 
                   key={d.id}
                   kind="in"
                   onClick={() => setViewing(d)}
-                  subtitle={[fmt.mode(d.mode), d.receipt_no && t("receiptShort", { no: d.receipt_no }), d.created_by_name].filter(Boolean).join(" · ")}
+                  subtitle={[folderName(d.folder_id), fmt.mode(d.mode), d.receipt_no && t("receiptShort", { no: d.receipt_no }), d.created_by_name].filter(Boolean).join(" · ")}
                   title={d.donor_name}
                 />
               ))}
@@ -182,6 +184,7 @@ export function DonationsManager({ canWrite, startAdding = false }: { canWrite: 
             </div>
             <div className="s-details">
               <DetailRow label={t("date")}>{fmt.dayWithDate(viewing.donated_at)}</DetailRow>
+              <DetailRow label={t("folderLabel")}>{folderName(viewing.folder_id) ?? t("noFolder")}</DetailRow>
               <DetailRow label={t("paidBy")}>{fmt.mode(viewing.mode)}</DetailRow>
               <DetailRow label={t("receiptNo")}>{viewing.receipt_no ?? "—"}</DetailRow>
               <DetailRow label={t("note")}>{viewing.notes ?? "—"}</DetailRow>
@@ -193,6 +196,7 @@ export function DonationsManager({ canWrite, startAdding = false }: { canWrite: 
 
       <DonationFormSheet
         editing={editing}
+        folderId={filters.folder && filters.folder !== NO_FOLDER ? filters.folder : null}
         nameSuggestions={donorSuggestions}
         onClose={closeForm}
         onSaveFailed={(message) => setSaveResult({ kind: "error", message })}
