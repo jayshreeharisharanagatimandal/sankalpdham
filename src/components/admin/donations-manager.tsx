@@ -21,7 +21,8 @@ import {
   useToast,
 } from "@/components/admin/simple-ui";
 import { FilterBar, useListFilters } from "@/components/admin/filter-bar";
-import { NO_FOLDER, useFolders } from "@/components/admin/folder-select";
+import { useFolders } from "@/components/admin/folder-select";
+import { NO_FOLDER } from "@/lib/folder-name";
 import { useI18n } from "@/lib/i18n/client";
 import { revalidateMatching, useCachedJson } from "@/lib/use-cached-json";
 

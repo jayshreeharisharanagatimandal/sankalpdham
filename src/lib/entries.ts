@@ -1,6 +1,7 @@
 import type { AdminSession } from "@/lib/auth/admin";
 import { DATE_RE, UUID_RE, cleanText } from "@/lib/api";
-import { getDb, type MongoQuery, type MongoRow } from "@/lib/mongodb";
+import { NO_FOLDER } from "@/lib/folder-name";
+import { createDatabaseClient, getDb, type MongoQuery, type MongoRow } from "@/lib/mongodb";
 
 /** Rules shared by donations and expenses ("entries") in the API routes. */
 
@@ -21,8 +22,20 @@ export function sortEntries(query: MongoQuery, kind: EntryKind) {
   return query.order(DATE_FIELD[kind], { ascending: false }).order("created_at", { ascending: false });
 }
 
+/** Ids of the existing folders, needed only to find entries without one. Null when loading fails. */
+export async function loadFolderIds(folder: string | null): Promise<string[] | null> {
+  if (cleanText(folder) !== NO_FOLDER) return [];
+  const { data, error } = await createDatabaseClient().from("folders").select("id");
+  return error ? null : data.map((row: MongoRow) => row.id);
+}
+
+/** Entries of one folder. NO_FOLDER: those without a folder, or whose folder no longer exists. */
+export function inFolder(query: MongoQuery, folder: string, folderIds: string[]) {
+  return folder === NO_FOLDER ? query.notIn("folder_id", folderIds) : query.eq("folder_id", folder);
+}
+
 /** Optional filters from the address: from, to (YYYY-MM-DD), mode, folder (id or "none"), q (search). Invalid ones are ignored. */
-export function filterEntries(query: MongoQuery, kind: EntryKind, params: URLSearchParams) {
+export function filterEntries(query: MongoQuery, kind: EntryKind, params: URLSearchParams, folderIds: string[]) {
   const from = cleanText(params.get("from"));
   const to = cleanText(params.get("to"));
   const mode = cleanText(params.get("mode"));
@@ -32,8 +45,7 @@ export function filterEntries(query: MongoQuery, kind: EntryKind, params: URLSea
   if (DATE_RE.test(from)) query.gte(DATE_FIELD[kind], from);
   if (DATE_RE.test(to)) query.lte(DATE_FIELD[kind], to);
   if (PAYMENT_MODES.includes(mode)) query.eq("mode", mode);
-  if (folder === "none") query.eq("folder_id", null);
-  else if (UUID_RE.test(folder)) query.eq("folder_id", folder);
+  if (folder === NO_FOLDER || UUID_RE.test(folder)) inFolder(query, folder, folderIds);
   if (q) query.search(SEARCH_FIELDS[kind], q);
   return query;
 }

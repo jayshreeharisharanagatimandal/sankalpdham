@@ -74,7 +74,8 @@ export class MongoQuery implements PromiseLike<Result> {
   gte(key: string, value: unknown) { return this.where({ [key]: { $gte: value } }); }
   lte(key: string, value: unknown) { return this.where({ [key]: { $lte: value } }); }
   in(key: string, values: unknown[]) { return this.where({ [key]: { $in: values } }); }
-  notNull(key: string) { return this.where({ [key]: { $ne: null } }); }
+  /** Also matches rows where the field is empty or missing. */
+  notIn(key: string, values: unknown[]) { return this.where({ [key]: { $nin: values } }); }
   /** Rows where any of the fields contains the text, ignoring upper/lower case. */
   search(fields: string[], text: string) {
     const contains = { $regex: text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), $options: "i" };

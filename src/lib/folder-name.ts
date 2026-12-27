@@ -28,3 +28,6 @@ export function readFolder(body: Record<string, unknown>) {
   const name = name_en ?? name_gu ?? name_hi ?? textOrNull(body.name);
   return name ? { name, name_en, name_gu, name_hi, description: textOrNull(body.description) } : null;
 }
+
+/** Stands for "entries without a folder" in addresses and filters. */
+export const NO_FOLDER = "none";

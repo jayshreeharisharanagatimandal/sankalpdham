@@ -23,12 +23,13 @@ import {
   useFmt,
   useToast,
 } from "@/components/admin/simple-ui";
-import { pickFolderName } from "@/lib/folder-name";
+import { NO_FOLDER, pickFolderName } from "@/lib/folder-name";
 import { useI18n } from "@/lib/i18n/client";
 import { revalidateMatching, useCachedJson } from "@/lib/use-cached-json";
 
 type FolderResponse = {
-  folder: Folder;
+  /** Null for the entries without a folder. */
+  folder: Folder | null;
   donations: Donation[];
   expenses: Expense[];
   summary: {
@@ -43,6 +44,9 @@ type FolderResponse = {
 type CombinedItem =
   | { kind: "in"; id: string; date: string; created: string; title: string; amount: number; mode: string; raw: Donation }
   | { kind: "out"; id: string; date: string; created: string; title: string; amount: number; mode: string; raw: Expense };
+
+/** Rows drawn before "Show more", so a folder with years of entries still opens quickly. */
+const ROWS_AT_ONCE = 50;
 
 export function FolderDetail({
   folderId,
@@ -64,6 +68,7 @@ export function FolderDetail({
   const folder = folderQ.data?.folder;
   const summary = folderQ.data?.summary;
 
+  const [shown, setShown] = useState(ROWS_AT_ONCE);
   const [filter, setFilter] = useState<"all" | "in" | "out">("all");
   const [adding, setAdding] = useState<"donation" | "expense" | null>(null);
   const [editingDonation, setEditingDonation] = useState<Donation | null>(null);
@@ -177,7 +182,9 @@ export function FolderDetail({
     }
   }
 
-  const displayName = folder ? pickFolderName(folder, lang) : "";
+  const isGeneral = folderId === NO_FOLDER;
+  const displayName = isGeneral ? t("noFolder") : folder ? pickFolderName(folder, lang) : "";
+  const formFolderId = isGeneral ? null : folderId;
 
   return (
     <div className="s-stack">
@@ -198,7 +205,7 @@ export function FolderDetail({
       </div>
 
       {/* Big, clear Folder Header Card */}
-      {folder ? (
+      {displayName ? (
         <div
           className="s-card"
           style={{
@@ -238,9 +245,9 @@ export function FolderDetail({
             >
               {displayName}
             </h1>
-            {folder.description && (
+            {(isGeneral || folder?.description) && (
               <p className="s-muted" style={{ marginTop: 6, marginBottom: 0 }}>
-                {folder.description}
+                {isGeneral ? t("noFolderSub") : folder?.description}
               </p>
             )}
           </div>
@@ -317,7 +324,7 @@ export function FolderDetail({
           <EmptyState text={t("useButtons")} title={t("nothingYet")} />
         ) : (
           <div className="s-list">
-            {items.map((r) => (
+            {items.slice(0, shown).map((r) => (
               <EntryRow
                 amount={r.amount}
                 key={`${r.kind}-${r.id}`}
@@ -328,6 +335,11 @@ export function FolderDetail({
               />
             ))}
           </div>
+        )}
+        {items.length > shown && (
+          <button className="s-btn s-btn-ghost s-btn-block" onClick={() => setShown((n) => n + ROWS_AT_ONCE)} type="button">
+            {t("showMore")}
+          </button>
         )}
       </section>
 
@@ -401,7 +413,7 @@ export function FolderDetail({
       {perms.addDonation && (
         <DonationFormSheet
           editing={editingDonation}
-          folderId={folderId}
+          folderId={formFolderId}
           nameSuggestions={donorSuggestions}
           onClose={closeForms}
           onSaveFailed={(message) => setSaveResult({ kind: "error", message })}
@@ -415,7 +427,7 @@ export function FolderDetail({
         <ExpenseFormSheet
           descriptionSuggestions={expenseSuggestions}
           editing={editingExpense}
-          folderId={folderId}
+          folderId={formFolderId}
           onClose={closeForms}
           onSaveFailed={(message) => setSaveResult({ kind: "error", message })}
           onSaved={handleSaved}

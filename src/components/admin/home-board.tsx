@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useState } from "react";
 import { FolderFormSheet } from "@/components/admin/folder-form";
-import type { FolderRow } from "@/components/admin/folders-board";
+import { useFolderRows } from "@/components/admin/folder-rows";
 import { ChevronRightIcon, FolderIcon, PlusIcon } from "@/components/admin/icons";
 import {
   EmptyState,
@@ -11,15 +11,13 @@ import {
   formatMoney,
   useToast,
 } from "@/components/admin/simple-ui";
-import { pickFolderName } from "@/lib/folder-name";
 import { useI18n } from "@/lib/i18n/client";
-import { revalidateMatching, useCachedJson } from "@/lib/use-cached-json";
+import { revalidateMatching } from "@/lib/use-cached-json";
 
 export function HomeBoard({ canManageFolders }: { canManageFolders: boolean }) {
-  const { t, lang } = useI18n();
+  const { t } = useI18n();
   const [toast, showToast] = useToast();
-  const foldersQ = useCachedJson<{ folders?: FolderRow[] }>("/api/admin/folders");
-  const folders = foldersQ.data?.folders ?? [];
+  const { rows, loading, error, noFoldersYet } = useFolderRows();
 
   const [showCreate, setShowCreate] = useState(false);
   const closeCreate = useCallback(() => setShowCreate(false), []);
@@ -36,23 +34,21 @@ export function HomeBoard({ canManageFolders }: { canManageFolders: boolean }) {
           )}
         </div>
 
-        {foldersQ.error && (
-          <p className="s-alert s-alert-error">{foldersQ.error === "!" ? t("noInternet") : foldersQ.error}</p>
+        {error && (
+          <p className="s-alert s-alert-error">{error === "!" ? t("noInternet") : error}</p>
         )}
 
-        {foldersQ.loading ? (
+        {loading ? (
           <ListSkeleton rows={3} />
-        ) : folders.length === 0 ? (
-          <EmptyState text={t("noFoldersHint")} title={t("noFoldersYet")} />
         ) : (
           <div className="s-list">
-            {folders.map((f) => (
+            {rows.map((f) => (
               <Link className="s-entry" href={`/admin/folders/${f.id}`} key={f.id}>
                 <span className="s-entry-avatar">
                   <FolderIcon size={22} />
                 </span>
                 <span className="s-entry-text">
-                  <span className="s-entry-title">{pickFolderName(f, lang)}</span>
+                  <span className="s-entry-title">{f.name}</span>
                   <span className="s-entry-sub">
                     {t("received")}: {formatMoney(f.totalIncome)} · {t("spent")}: {formatMoney(f.totalExpense)} · {t("balance")}: {formatMoney(f.netBalance)}
                   </span>
@@ -62,6 +58,7 @@ export function HomeBoard({ canManageFolders }: { canManageFolders: boolean }) {
             ))}
           </div>
         )}
+        {noFoldersYet && <EmptyState text={t("noFoldersHint")} title={t("noFoldersYet")} />}
       </section>
 
       <FolderFormSheet

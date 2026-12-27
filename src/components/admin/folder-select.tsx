@@ -1,12 +1,9 @@
 "use client";
 
 import type { Folder } from "@/components/admin/folder-form";
-import { pickFolderName } from "@/lib/folder-name";
+import { NO_FOLDER, pickFolderName } from "@/lib/folder-name";
 import { useI18n } from "@/lib/i18n/client";
 import { useCachedJson } from "@/lib/use-cached-json";
-
-/** Filter value for entries that are not in any folder. */
-export const NO_FOLDER = "none";
 
 /** All folders with their name in the current language. */
 export function useFolders() {

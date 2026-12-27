@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { forbidden, invalidBody, jsonError, readJson, readPage } from "@/lib/api";
 import { hasAdminPermission } from "@/lib/auth/admin";
-import { attachEntryAuditNames, filterEntries, newEntryFields, readExpense, scopeEntries, sortEntries } from "@/lib/entries";
+import { attachEntryAuditNames, filterEntries, loadFolderIds, newEntryFields, readExpense, scopeEntries, sortEntries } from "@/lib/entries";
 import { createDatabaseClient, recordAuditLog } from "@/lib/mongodb";
 
 const PER_PAGE = 50;
@@ -18,7 +18,9 @@ export async function GET(request: Request) {
   const page = readPage(searchParams.get("page"));
   const start = (page - 1) * PER_PAGE;
 
-  const matching = () => filterEntries(scopeEntries(createDatabaseClient().from("expenses"), session, "expenses"), "expenses", searchParams);
+  const folderIds = await loadFolderIds(searchParams.get("folder"));
+  if (!folderIds) return jsonError("Failed to load expenses.", 500);
+  const matching = () => filterEntries(scopeEntries(createDatabaseClient().from("expenses"), session, "expenses"), "expenses", searchParams, folderIds);
   const [list, sums] = await Promise.all([
     sortEntries(matching(), "expenses").range(start, start + PER_PAGE - 1),
     matching().sumAmounts(),

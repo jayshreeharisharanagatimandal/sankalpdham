@@ -5,11 +5,23 @@ import { scopeEntries, type EntryKind } from "@/lib/entries";
 import { readFolder } from "@/lib/folder-name";
 import { createDatabaseClient, recordAuditLog, type AmountTotal, type MongoRow } from "@/lib/mongodb";
 
-/** Total and count per folder, limited to what this person may see. */
+/** Total and count per folder id (null: no folder), limited to what this person may see. */
 async function totalsByFolder(session: AdminSession, kind: EntryKind) {
   if (!session.permissions.includes(`${kind}.view`)) return new Map<string | null, AmountTotal>();
-  const { data } = await scopeEntries(createDatabaseClient().from(kind).notNull("folder_id"), session, kind).sumAmounts("folder_id");
+  const { data } = await scopeEntries(createDatabaseClient().from(kind), session, kind).sumAmounts("folder_id");
   return new Map(data.map((row) => [row.key, row]));
+}
+
+/** Adds up the entries without a folder, including those whose folder no longer exists. */
+function totalOutside(totals: Map<string | null, AmountTotal>, folderIds: Set<string>) {
+  let total = 0;
+  let count = 0;
+  for (const [key, row] of totals) {
+    if (key && folderIds.has(key)) continue;
+    total += row.total;
+    count += row.count;
+  }
+  return { total, count };
 }
 
 export async function GET() {
@@ -36,7 +48,18 @@ export async function GET() {
     };
   });
 
-  return NextResponse.json({ folders });
+  const folderIds = new Set<string>(folders.map((folder: MongoRow) => folder.id));
+  const generalIncome = totalOutside(income, folderIds);
+  const generalExpense = totalOutside(expense, folderIds);
+  const general = {
+    totalIncome: generalIncome.total,
+    incomeCount: generalIncome.count,
+    totalExpense: generalExpense.total,
+    expenseCount: generalExpense.count,
+    netBalance: generalIncome.total - generalExpense.total,
+  };
+
+  return NextResponse.json({ folders, general });
 }
 
 export async function POST(request: Request) {

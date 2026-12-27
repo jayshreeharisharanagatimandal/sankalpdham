@@ -1,16 +1,16 @@
 import { NextResponse } from "next/server";
 import { UUID_RE, forbidden, invalidBody, jsonError, readJson } from "@/lib/api";
 import { hasAdminPermission, type AdminSession } from "@/lib/auth/admin";
-import { attachEntryAuditNames, scopeEntries, sortEntries, type EntryKind } from "@/lib/entries";
-import { readFolder } from "@/lib/folder-name";
+import { attachEntryAuditNames, inFolder, loadFolderIds, scopeEntries, sortEntries, type EntryKind } from "@/lib/entries";
+import { NO_FOLDER, readFolder } from "@/lib/folder-name";
 import { createDatabaseClient, recordAuditLog, type MongoRow } from "@/lib/mongodb";
 
 type Context = { params: Promise<{ id: string }> };
 
 /** The folder's entries that this person may see, newest first. */
-async function folderEntries(folderId: string, session: AdminSession, kind: EntryKind) {
+async function folderEntries(folderId: string, folderIds: string[], session: AdminSession, kind: EntryKind) {
   if (!session.permissions.includes(`${kind}.view`)) return [];
-  const query = scopeEntries(createDatabaseClient().from(kind).eq("folder_id", folderId), session, kind);
+  const query = scopeEntries(inFolder(createDatabaseClient().from(kind), folderId, folderIds), session, kind);
   const { data } = await sortEntries(query, kind);
   return attachEntryAuditNames(data ?? []);
 }
@@ -22,15 +22,18 @@ export async function GET(_request: Request, context: Context) {
   if (!session) return forbidden();
 
   const { id } = await context.params;
-  if (!UUID_RE.test(id)) return jsonError("Invalid id.", 400);
+  const isGeneral = id === NO_FOLDER;
+  if (!isGeneral && !UUID_RE.test(id)) return jsonError("Invalid id.", 400);
 
+  const folderIds = await loadFolderIds(id);
+  if (!folderIds) return jsonError("Failed to load folder.", 500);
   const [folderRes, donations, expenses] = await Promise.all([
-    createDatabaseClient().from("folders").select("*").eq("id", id).maybeSingle(),
-    folderEntries(id, session, "donations"),
-    folderEntries(id, session, "expenses"),
+    isGeneral ? { data: null, error: null } : createDatabaseClient().from("folders").select("*").eq("id", id).maybeSingle(),
+    folderEntries(id, folderIds, session, "donations"),
+    folderEntries(id, folderIds, session, "expenses"),
   ]);
   if (folderRes.error) return jsonError("Failed to load folder.", 500);
-  if (!folderRes.data) return jsonError("Folder not found.", 404);
+  if (!isGeneral && !folderRes.data) return jsonError("Folder not found.", 404);
 
   const totalIncome = sumOf(donations);
   const totalExpense = sumOf(expenses);

@@ -4,22 +4,15 @@ import Link from "next/link";
 import { useCallback, useMemo, useState } from "react";
 import { DonationFormSheet, type Donation } from "@/components/admin/donation-form";
 import { ExpenseFormSheet, type Expense } from "@/components/admin/expense-form";
-import { FolderFormSheet, type Folder } from "@/components/admin/folder-form";
+import { FolderFormSheet } from "@/components/admin/folder-form";
+import { useFolderRows } from "@/components/admin/folder-rows";
 import { ChevronRightIcon, FolderIcon, PlusIcon } from "@/components/admin/icons";
 import { EmptyState, ListSkeleton, ResultDialog, formatMoney, uniqueRecent, useToast } from "@/components/admin/simple-ui";
-import { pickFolderName } from "@/lib/folder-name";
+import { NO_FOLDER } from "@/lib/folder-name";
 import { useI18n } from "@/lib/i18n/client";
 import { revalidateMatching, useCachedJson } from "@/lib/use-cached-json";
 
-export type FolderRow = Folder & {
-  totalIncome: number;
-  incomeCount: number;
-  totalExpense: number;
-  expenseCount: number;
-  netBalance: number;
-};
-
-type Adding = { kind: "donation" | "expense"; folderId: string };
+type Adding = { kind: "donation" | "expense"; folderId: string | null };
 
 /** The Folders page: every folder with its totals, and buttons to add entries straight into it. */
 export function FoldersBoard({
@@ -31,10 +24,9 @@ export function FoldersBoard({
   canAddExpense: boolean;
   canManageFolders: boolean;
 }) {
-  const { t, lang } = useI18n();
+  const { t } = useI18n();
   const [toast, showToast] = useToast();
-  const foldersQ = useCachedJson<{ folders?: FolderRow[] }>("/api/admin/folders");
-  const folders = foldersQ.data?.folders ?? [];
+  const { rows, loading, error, noFoldersYet } = useFolderRows();
 
   const [creating, setCreating] = useState(false);
   const [adding, setAdding] = useState<Adding | null>(null);
@@ -63,22 +55,20 @@ export function FoldersBoard({
         </button>
       )}
 
-      {foldersQ.error && (
-        <p className="s-alert s-alert-error">{foldersQ.error === "!" ? t("noInternet") : foldersQ.error}</p>
+      {error && (
+        <p className="s-alert s-alert-error">{error === "!" ? t("noInternet") : error}</p>
       )}
 
-      {foldersQ.loading ? (
+      {loading ? (
         <ListSkeleton rows={3} />
-      ) : folders.length === 0 ? (
-        !foldersQ.error && <EmptyState text={t("noFoldersHint")} title={t("noFoldersYet")} />
       ) : (
         <div className="s-folder-grid">
-          {folders.map((f) => (
+          {rows.map((f) => (
             <article className="s-card s-folder-card" key={f.id}>
               <Link className="s-folder-open" href={`/admin/folders/${f.id}`}>
                 <span className="s-entry-avatar"><FolderIcon size={24} /></span>
                 <span className="s-entry-text">
-                  <span className="s-folder-name">{pickFolderName(f, lang)}</span>
+                  <span className="s-folder-name">{f.name}</span>
                   <span className="s-entry-sub">
                     {t("donationsCount", { n: f.incomeCount })} · {t("expensesCount", { n: f.expenseCount })}
                   </span>
@@ -93,12 +83,12 @@ export function FoldersBoard({
               {(canAddDonation || canAddExpense) && (
                 <div className="s-folder-add">
                   {canAddDonation && (
-                    <button className="s-btn s-btn-in" onClick={() => setAdding({ kind: "donation", folderId: f.id })} type="button">
+                    <button className="s-btn s-btn-in" onClick={() => setAdding({ kind: "donation", folderId: f.id === NO_FOLDER ? null : f.id })} type="button">
                       <PlusIcon size={18} /> {t("nav.donations")}
                     </button>
                   )}
                   {canAddExpense && (
-                    <button className="s-btn s-btn-out" onClick={() => setAdding({ kind: "expense", folderId: f.id })} type="button">
+                    <button className="s-btn s-btn-out" onClick={() => setAdding({ kind: "expense", folderId: f.id === NO_FOLDER ? null : f.id })} type="button">
                       <PlusIcon size={18} /> {t("nav.expenses")}
                     </button>
                   )}
@@ -108,6 +98,8 @@ export function FoldersBoard({
           ))}
         </div>
       )}
+
+      {noFoldersYet && <EmptyState text={t("noFoldersHint")} title={t("noFoldersYet")} />}
 
       <FolderFormSheet
         editing={null}
