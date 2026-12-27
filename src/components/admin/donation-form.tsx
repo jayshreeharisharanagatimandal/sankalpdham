@@ -16,6 +16,7 @@ import {
   localISO,
   useFmt,
 } from "@/components/admin/simple-ui";
+import { GujaratiInput } from "@/components/admin/gujarati-input";
 import { AlertIcon } from "@/components/admin/icons";
 import { FolderSelect } from "@/components/admin/folder-select";
 import { useI18n } from "@/lib/i18n/client";
@@ -194,21 +195,19 @@ function DonationFields({
         <QuickAmounts amounts={[101, 251, 501, 1100, 2100, 5100]} onPick={edit("amount", setAmount)} />
       </Field>
       <Field error={errors.donor} label={t("whoGave")}>
-        <input
+        <GujaratiInput
           aria-invalid={Boolean(errors.donor) || undefined}
           autoCapitalize="words"
           autoComplete="off"
           className="s-input"
           enterKeyHint="next"
-          list="donor-names"
+          listId="donor-names"
           maxLength={140}
-          onChange={(e) => edit("donor", setDonorName)(e.target.value)}
+          onChange={edit("donor", setDonorName)}
           placeholder={t("donorPlaceholder")}
+          suggestions={nameSuggestions}
           value={donorName}
         />
-        <datalist id="donor-names">
-          {nameSuggestions.map((n) => <option key={n} value={n} />)}
-        </datalist>
       </Field>
       <Field hint={t("optional")} label={t("folderLabel")}>
         <FolderSelect onChange={setFolder} value={folder} />
@@ -231,11 +230,11 @@ function DonationFields({
         />
       </Field>
       <Field error={errors.notes} hint={t("optional")} label={t("note")}>
-        <input
+        <GujaratiInput
           aria-invalid={Boolean(errors.notes) || undefined}
           className="s-input"
           maxLength={520}
-          onChange={(e) => edit("notes", setNotes)(e.target.value)}
+          onChange={edit("notes", setNotes)}
           placeholder={t("notePlaceholder")}
           value={notes}
         />

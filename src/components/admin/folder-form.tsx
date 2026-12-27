@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { GujaratiInput } from "@/components/admin/gujarati-input";
 import { AlertIcon } from "@/components/admin/icons";
 import { Field, Sheet, focusFirstError } from "@/components/admin/simple-ui";
 import type { MultilingualFolder } from "@/lib/folder-name";
@@ -60,6 +61,12 @@ function FolderFields({ editing, onSaved, setSaving }: { editing: Folder | null;
   const [nameError, setNameError] = useState("");
   const [formError, setFormError] = useState("");
 
+  function changeName(key: keyof typeof names, value: string) {
+    setNames((prev) => ({ ...prev, [key]: value }));
+    setNameError("");
+    setFormError("");
+  }
+
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!Object.values(names).some((name) => name.trim())) {
@@ -94,22 +101,22 @@ function FolderFields({ editing, onSaved, setSaving }: { editing: Folder | null;
     <form className="s-stack" id={FORM_ID} noValidate onSubmit={handleSubmit}>
       {NAME_FIELDS.map(({ key, label, placeholder }, i) => (
         <Field error={i === 0 ? nameError : undefined} key={key} label={t(label)}>
-          <input
-            autoFocus={i === 0}
-            className="s-input"
-            maxLength={120}
-            onChange={(e) => {
-              setNames((prev) => ({ ...prev, [key]: e.target.value }));
-              setNameError("");
-              setFormError("");
-            }}
-            placeholder={placeholder}
-            value={names[key]}
-          />
+          {key === "name_gu" ? (
+            <GujaratiInput className="s-input" maxLength={120} onChange={(value) => changeName(key, value)} placeholder={placeholder} value={names[key]} />
+          ) : (
+            <input
+              autoFocus={i === 0}
+              className="s-input"
+              maxLength={120}
+              onChange={(e) => changeName(key, e.target.value)}
+              placeholder={placeholder}
+              value={names[key]}
+            />
+          )}
         </Field>
       ))}
       <Field label={t("folderDesc")}>
-        <input className="s-input" maxLength={200} onChange={(e) => setDescription(e.target.value)} value={description} />
+        <GujaratiInput className="s-input" maxLength={200} onChange={setDescription} value={description} />
       </Field>
       {formError && <p className="s-form-error" role="alert"><AlertIcon size={20} /> {formError}</p>}
     </form>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { GujaratiInput } from "@/components/admin/gujarati-input";
 import { CloseIcon, FilterIcon, SearchIcon } from "@/components/admin/icons";
 import { ChoiceChips, localISO, useFmt } from "@/components/admin/simple-ui";
 import { FolderFilter } from "@/components/admin/folder-select";
@@ -96,10 +97,10 @@ export function FilterBar({
       <div className="s-filter-top">
         <label className="s-search">
           <SearchIcon size={20} />
-          <input
+          <GujaratiInput
             aria-label={placeholder}
             enterKeyHint="search"
-            onChange={(e) => f.setSearchInput(e.target.value)}
+            onChange={f.setSearchInput}
             placeholder={placeholder}
             type="search"
             value={f.searchInput}

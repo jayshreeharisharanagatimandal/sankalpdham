@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { compressImageToMaxBytes } from "@/lib/image-compress";
+import { GujaratiInput } from "@/components/admin/gujarati-input";
 import { AlertIcon, CameraIcon, PdfIcon } from "@/components/admin/icons";
 import {
   AmountInput,
@@ -250,20 +251,18 @@ function ExpenseFields({
         <AmountInput autoFocus={!editing} invalid={Boolean(errors.amount)} onChange={edit("amount", setAmount)} value={amount} />
       </Field>
       <Field error={errors.description} label={t("spentOn")}>
-        <input
+        <GujaratiInput
           aria-invalid={Boolean(errors.description) || undefined}
           autoComplete="off"
           className="s-input"
           enterKeyHint="next"
-          list="expense-names"
+          listId="expense-names"
           maxLength={220}
-          onChange={(e) => edit("description", setDescription)(e.target.value)}
+          onChange={edit("description", setDescription)}
           placeholder={t("spentPlaceholder")}
+          suggestions={descriptionSuggestions}
           value={description}
         />
-        <datalist id="expense-names">
-          {descriptionSuggestions.map((n) => <option key={n} value={n} />)}
-        </datalist>
       </Field>
       <Field hint={t("optional")} label={t("folderLabel")}>
         <FolderSelect onChange={setFolder} value={folder} />

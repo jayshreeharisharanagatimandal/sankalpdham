@@ -1784,3 +1784,70 @@ select.s-input {
 .s-folder-totals strong { font-size: 16px; overflow-wrap: anywhere; }
 .s-folder-add { display: flex; gap: 10px; margin-top: auto; }
 .s-folder-add .s-btn { flex: 1; min-width: 0; padding: 0 10px; }
+
+/* ═══════════════════════════════════════════════════════════
+   GUJARATI TYPING (computers)
+   ═══════════════════════════════════════════════════════════ */
+.s-gu, .s-gu-box { display: block; min-width: 0; }
+.s-gu-box { position: relative; }
+.s-gu-box > input { width: 100%; }
+.s-gu-box > .s-gu-input { padding-right: 60px; }
+.s-gu-toggle {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  flex-shrink: 0;
+  min-width: 38px;
+  height: 32px;
+  padding: 0 8px;
+  transform: translateY(-50%);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+}
+.s-gu-toggle.on { border-color: transparent; background: var(--accent-soft); color: var(--accent); }
+
+/* Choices: one row of fixed height under the box, never on top of the next field */
+.s-gu-strip { display: flex; align-items: center; height: 36px; margin-top: 8px; }
+.s-gu-hint { padding-left: 4px; color: var(--text-muted); font-size: 14px; }
+.s-gu-options {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-radius: 10px;
+}
+.s-gu-options::-webkit-scrollbar { display: none; }
+.s-gu-option {
+  flex-shrink: 0;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.s-gu-option:hover { border-color: var(--accent); }
+.s-gu-option.active { border-color: var(--accent); background: var(--accent); color: var(--accent-fg); }
+.s-gu-earlier:not(.active) { border-color: transparent; background: var(--in-soft); color: var(--in); }
+
+/* Search: the choices sit inside the search box, right of the text */
+.s-search .s-gu { display: flex; align-items: center; flex: 1; gap: 8px; height: 100%; }
+.s-search .s-gu-box { display: contents; }
+.s-search .s-gu-box > .s-gu-input { flex: 1 1 110px; width: 0; min-width: 90px; padding-right: 0; }
+.s-search .s-gu-strip { order: 1; min-width: 0; margin: 0; }
+.s-search .s-gu-toggle { position: static; order: 2; transform: none; }
+.s-search .s-gu-hint { display: none; }
+.s-search .s-gu-option { height: 32px; padding: 0 10px; }
