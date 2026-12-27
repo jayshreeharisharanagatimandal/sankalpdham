@@ -185,7 +185,7 @@ export function ExpensesManager({ canWrite, startAdding = false }: { canWrite: b
             </div>
             <div className="s-details">
               <DetailRow label={t("date")}>{fmt.dayWithDate(viewing.expense_at)}</DetailRow>
-              <DetailRow label={t("folderLabel")}>{folderName(viewing.folder_id) ?? t("noFolder")}</DetailRow>
+              <DetailRow label={t("folderLabel")}>{folderName(viewing.folder_id)}</DetailRow>
               <DetailRow label={t("paidBy")}>{fmt.mode(viewing.mode)}</DetailRow>
               <HistoryRows entry={viewing} />
             </div>

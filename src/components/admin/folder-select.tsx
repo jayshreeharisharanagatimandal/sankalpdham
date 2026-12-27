@@ -7,10 +7,12 @@ import { useCachedJson } from "@/lib/use-cached-json";
 
 /** All folders with their name in the current language. */
 export function useFolders() {
-  const { lang } = useI18n();
+  const { t, lang } = useI18n();
   const { data } = useCachedJson<{ folders?: Folder[] }>("/api/admin/folders");
   const folders = (data?.folders ?? []).map((f) => ({ id: f.id, name: pickFolderName(f, lang) }));
-  return { folders, folderName: (id?: string | null) => folders.find((f) => f.id === id)?.name };
+  /** "General" for entries without a folder; nothing until the folders have loaded. */
+  const folderName = (id?: string | null) => (data ? folders.find((f) => f.id === id)?.name ?? t("noFolder") : undefined);
+  return { folders, folderName };
 }
 
 /** Folder choice in the donation and expense forms. */
