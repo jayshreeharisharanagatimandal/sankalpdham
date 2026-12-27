@@ -11,6 +11,7 @@
     "start": "next start",
     "lint": "eslint",
     "seed:admin": "node --env-file=.env.local scripts/seed-admin.mjs",
+    "db:indexes": "node --env-file=.env.local scripts/indexes.mjs",
     "db:reset:seed": "node --env-file=.env.local scripts/reset-mongodb.mjs"
   },
   "dependencies": {

@@ -12,9 +12,9 @@ import { useCallback, useEffect, useSyncExternalStore } from "react";
  *   use /api/admin/donations, for example).
  */
 
-type Entry = { data?: unknown; error?: string; refreshing: boolean };
+type Entry = { data?: unknown; error?: string };
 
-const EMPTY: Entry = { refreshing: false };
+const EMPTY: Entry = {};
 const entries = new Map<string, Entry>();
 const inflight = new Map<string, Promise<void>>();
 const listeners = new Set<() => void>();
@@ -29,13 +29,12 @@ function subscribe(cb: () => void) {
 }
 
 /** Fetch (or re-fetch) an address and update everyone showing it. */
-export function revalidate(url: string): Promise<void> {
+function revalidate(url: string): Promise<void> {
   const running = inflight.get(url);
   if (running) return running;
 
   const prev = entries.get(url) ?? EMPTY;
-  entries.set(url, { ...prev, refreshing: true });
-  emit();
+  entries.set(url, prev);
 
   const job = (async () => {
     try {
@@ -44,11 +43,11 @@ export function revalidate(url: string): Promise<void> {
       entries.set(
         url,
         res.ok
-          ? { data: json, refreshing: false }
-          : { data: prev.data, error: json.error || "!", refreshing: false },
+          ? { data: json }
+          : { data: prev.data, error: json.error || "!" },
       );
     } catch {
-      entries.set(url, { data: prev.data, error: "!", refreshing: false });
+      entries.set(url, { data: prev.data, error: "!" });
     } finally {
       inflight.delete(url);
       emit();
@@ -56,6 +55,11 @@ export function revalidate(url: string): Promise<void> {
   })();
   inflight.set(url, job);
   return job;
+}
+
+/** Load an address ahead of time, so the screen that needs it opens already filled. */
+export function preload(url: string) {
+  if (!entries.has(url)) void revalidate(url);
 }
 
 /** Re-fetch every cached address that starts with one of these prefixes (after saving). */
@@ -84,7 +88,6 @@ export function useCachedJson<T>(url: string | null) {
     error: entry.data === undefined ? entry.error ?? "" : "",
     /** True only while there is nothing to show yet (first visit). */
     loading: url !== null && entry.data === undefined && !entry.error,
-    refreshing: entry.refreshing,
     reload,
   };
 }

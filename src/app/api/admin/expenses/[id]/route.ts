@@ -1,85 +1,42 @@
 import { NextResponse } from "next/server";
+import { UUID_RE, forbidden, invalidBody, jsonError, readJson } from "@/lib/api";
 import { hasAdminPermission } from "@/lib/auth/admin";
-import { canViewAllEntries } from "@/lib/auth/entry-scope";
 import { deleteFromCloudinary } from "@/lib/cloudinary";
-import { attachEntryAuditNames, createDatabaseClient, recordAuditLog } from "@/lib/mongodb";
+import { attachEntryAuditNames, editedEntryFields, readExpense, scopeEntries } from "@/lib/entries";
+import { createDatabaseClient, recordAuditLog } from "@/lib/mongodb";
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** A failed clean-up must not fail the save itself. */
+const deleteProof = (path: string) => deleteFromCloudinary(path).catch(() => undefined);
 
-async function cleanupProof(path: string | null) {
-  if (!path) return;
-  if (path.startsWith("cloudinary:")) {
-    await deleteFromCloudinary(path).catch(() => undefined);
-  }
-}
+type Context = { params: Promise<{ id: string }> };
 
-export async function PATCH(
-  request: Request,
-  context: { params: Promise<{ id: string }> },
-) {
+export async function PATCH(request: Request, context: Context) {
   const session = await hasAdminPermission("expenses.write");
-  if (!session) return NextResponse.json({ error: "Forbidden." }, { status: 403 });
+  if (!session) return forbidden();
 
   const { id } = await context.params;
-  if (!UUID_RE.test(id)) return NextResponse.json({ error: "Invalid id." }, { status: 400 });
+  if (!UUID_RE.test(id)) return jsonError("Invalid id.", 400);
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
-  }
-
-  if (typeof body !== "object" || body === null) {
-    return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
-  }
-
-  const { description, amount, mode, proof_path, proof_url, expense_at } =
-    body as Record<string, unknown>;
-
-  if (
-    typeof description !== "string" || !description.trim() ||
-    typeof amount !== "number" || !Number.isFinite(amount) || amount <= 0
-  ) {
-    return NextResponse.json(
-      { error: "Description and a positive amount are required." },
-      { status: 400 },
-    );
-  }
-
-  const nextProofPath = typeof proof_path === "string" && proof_path ? proof_path : null;
-  const nextProofUrl = typeof proof_url === "string" && proof_url ? proof_url : null;
+  const body = await readJson(request);
+  if (!body) return invalidBody();
+  const fields = readExpense(body);
+  if (!fields) return jsonError("Description and a positive amount are required.", 400);
 
   const admin = createDatabaseClient();
-  let existingQuery = admin.from("expenses").select("proof_path, created_by").eq("id", id);
-  if (!canViewAllEntries(session, "expenses")) existingQuery = existingQuery.eq("created_by", session.userId);
-  const { data: existing } = await existingQuery.maybeSingle();
-  if (!existing) return NextResponse.json({ error: "Expense not found." }, { status: 404 });
+  const { data: existing, error: existingError } = await scopeEntries(admin.from("expenses").select("proof_path").eq("id", id), session, "expenses").maybeSingle();
+  if (existingError) return jsonError("Failed to update expense.", 500);
+  if (!existing) return jsonError("Expense not found.", 404);
 
-  const updates = {
-    description: description.trim(),
-    amount,
-    mode: typeof mode === "string" && mode ? mode : "offline",
-    proof_path: nextProofPath,
-    proof_url: nextProofUrl,
-    expense_at: typeof expense_at === "string" && expense_at ? expense_at : new Date().toISOString().slice(0, 10),
-    updated_by: session.userId,
-    updated_by_name: session.userName || session.mobile,
-  };
-  let updateQuery = admin
-    .from("expenses")
-    .update(updates)
-    .eq("id", id);
-  if (!canViewAllEntries(session, "expenses")) updateQuery = updateQuery.eq("created_by", session.userId);
-  const { data, error } = await updateQuery.select().single();
+  const { data, error } = await scopeEntries(
+    admin.from("expenses").update({ ...fields, ...editedEntryFields(session) }).eq("id", id),
+    session,
+    "expenses",
+  ).select().maybeSingle();
+  if (error) return jsonError("Failed to update expense.", 500);
+  if (!data) return jsonError("Expense not found.", 404);
 
-  if (error || !data) {
-    return NextResponse.json({ error: "Failed to update expense." }, { status: 500 });
-  }
-
-  if (existing?.proof_path && existing.proof_path !== nextProofPath) {
-    await cleanupProof(existing.proof_path);
-  }
+  // The old bill photo is no longer needed once it has been replaced or removed.
+  if (existing.proof_path && existing.proof_path !== fields.proof_path) await deleteProof(existing.proof_path);
 
   await recordAuditLog({
     actorId: session.userId,
@@ -91,29 +48,20 @@ export async function PATCH(
   return NextResponse.json({ ok: true, expense });
 }
 
-export async function DELETE(
-  _req: Request,
-  context: { params: Promise<{ id: string }> },
-) {
+export async function DELETE(_request: Request, context: Context) {
   const session = await hasAdminPermission("expenses.write");
-  if (!session) return NextResponse.json({ error: "Forbidden." }, { status: 403 });
+  if (!session) return forbidden();
 
   const { id } = await context.params;
-  if (!UUID_RE.test(id)) return NextResponse.json({ error: "Invalid id." }, { status: 400 });
+  if (!UUID_RE.test(id)) return jsonError("Invalid id.", 400);
 
-  const admin = createDatabaseClient();
+  const { data, error } = await scopeEntries(createDatabaseClient().from("expenses").delete().eq("id", id), session, "expenses")
+    .select()
+    .maybeSingle();
+  if (error) return jsonError("Failed to delete expense.", 500);
+  if (!data) return jsonError("Expense not found.", 404);
 
-  let existingQuery = admin.from("expenses").select("proof_path, created_by").eq("id", id);
-  if (!canViewAllEntries(session, "expenses")) existingQuery = existingQuery.eq("created_by", session.userId);
-  const { data: row } = await existingQuery.maybeSingle();
-  if (!row) return NextResponse.json({ error: "Expense not found." }, { status: 404 });
-  await cleanupProof(row?.proof_path ?? null);
-
-  let deleteQuery = admin.from("expenses").delete().eq("id", id);
-  if (!canViewAllEntries(session, "expenses")) deleteQuery = deleteQuery.eq("created_by", session.userId);
-  const { error } = await deleteQuery;
-  if (error) return NextResponse.json({ error: "Failed to delete expense." }, { status: 500 });
-
+  if (data.proof_path) await deleteProof(data.proof_path);
   await recordAuditLog({ actorId: session.userId, action: "expense.deleted", details: { id } });
   return NextResponse.json({ ok: true });
 }

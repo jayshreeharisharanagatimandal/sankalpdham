@@ -3,7 +3,6 @@
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Field, focusFirstError } from "@/components/admin/simple-ui";
-import { LoadingAction } from "@/components/admin/loader";
 import { normalizeMobile } from "@/lib/auth/mobile";
 import { useI18n } from "@/lib/i18n/client";
 
@@ -86,7 +85,7 @@ export function LoginForm() {
       </Field>
       {error ? <p className="s-form-error" role="alert">{error}</p> : null}
       <button className="s-btn s-btn-primary s-btn-big s-btn-block" disabled={submitting} type="submit">
-        <LoadingAction loading={submitting}>{submitting ? t("signingIn") : t("signIn")}</LoadingAction>
+        {submitting ? t("signingIn") : t("signIn")}
       </button>
     </form>
   );

@@ -35,7 +35,7 @@ export default async function AdminLoginPage() {
       <Darshan />
       <div className="s-login-panel">
         <div className="s-login-top">
-          <Image alt={siteConfig.name} className="s-login-logo" height={174} priority src={siteConfig.logo.color} width={192} />
+          <Image alt={siteConfig.name} className="s-login-logo" height={174} priority src={siteConfig.logo} width={192} />
           <div className="s-login-prefs">
             <LanguageSwitch />
           </div>

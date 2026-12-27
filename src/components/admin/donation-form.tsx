@@ -17,7 +17,6 @@ import {
   useFmt,
 } from "@/components/admin/simple-ui";
 import { AlertIcon } from "@/components/admin/icons";
-import { LoadingAction } from "@/components/admin/loader";
 import { useI18n } from "@/lib/i18n/client";
 
 export type Donation = {
@@ -47,6 +46,7 @@ export function DonationFormSheet({
   nameSuggestions = [],
   onClose,
   onSaved,
+  onSaveFailed,
 }: {
   open: boolean;
   /** The donation being changed, or null to add a new one. */
@@ -56,6 +56,7 @@ export function DonationFormSheet({
   onClose: () => void;
   /** Called after a successful save with a short message to show. */
   onSaved: (message: string) => void;
+  onSaveFailed: (message: string) => void;
 }) {
   const { t } = useI18n();
   const [submitting, setSubmitting] = useState(false);
@@ -65,7 +66,7 @@ export function DonationFormSheet({
     <Sheet
       footer={
         <button className="s-btn s-btn-in s-btn-big s-btn-block" disabled={submitting} form={formId} type="submit">
-          <LoadingAction loading={submitting}>{submitting ? t("saving") : editing ? t("saveChanges") : t("saveDonation")}</LoadingAction>
+          {submitting ? t("saving") : editing ? t("saveChanges") : t("saveDonation")}
         </button>
       }
       onClose={onClose}
@@ -79,6 +80,7 @@ export function DonationFormSheet({
         formId={formId}
         key={editing?.id ?? "new"}
         nameSuggestions={nameSuggestions}
+        onSaveFailed={onSaveFailed}
         onSaved={onSaved}
         setSubmitting={setSubmitting}
       />
@@ -94,6 +96,7 @@ function DonationFields({
   formId,
   nameSuggestions,
   onSaved,
+  onSaveFailed,
   setSubmitting,
 }: {
   editing: Donation | null;
@@ -101,6 +104,7 @@ function DonationFields({
   formId: string;
   nameSuggestions: string[];
   onSaved: (message: string) => void;
+  onSaveFailed: (message: string) => void;
   setSubmitting: (v: boolean) => void;
 }) {
   const [donorName, setDonorName] = useState(editing?.donor_name ?? "");
@@ -163,12 +167,14 @@ function DonationFields({
       const json = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
         setFormError(res.status >= 500 || !json.error ? t("couldNotSave") : json.error);
+        onSaveFailed(t("couldNotSave"));
         formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
         return;
       }
       onSaved(editing ? t("donationUpdated") : t("savedDonation", { amount: formatMoney(value), name: donorName.trim() }));
     } catch {
       setFormError(t("noInternet"));
+      onSaveFailed(t("noInternet"));
     } finally {
       setSubmitting(false);
     }

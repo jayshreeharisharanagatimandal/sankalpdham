@@ -1,170 +1,89 @@
 import { NextResponse } from "next/server";
-import { hasAdminPermission, clearAdminSessionCache } from "@/lib/auth/admin";
-import { extractDisplayMobile, isSuperAdminMobile, isSuperAdminPhone, mobileToAuthPhone, normalizeMobile } from "@/lib/auth/mobile";
-import { createDatabaseClient, recordAuditLog } from "@/lib/mongodb";
+import { cleanText, forbidden, invalidBody, jsonError, readJson } from "@/lib/api";
+import { hasAdminPermission } from "@/lib/auth/admin";
+import { isSuperAdminMobile, normalizeMobile } from "@/lib/auth/mobile";
+import { createDatabaseClient, recordAuditLog, type MongoRow } from "@/lib/mongodb";
+import { createUser, deleteUser, listUsers } from "@/lib/users";
 
-function isUserActive(bannedUntil?: string | null) {
-  if (!bannedUntil) return true;
-  const ts = new Date(bannedUntil).getTime();
-  return !Number.isFinite(ts) || ts <= Date.now();
-}
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export async function GET() {
   const session = await hasAdminPermission("users.read");
-  if (!session) {
-    return NextResponse.json({ error: "Forbidden." }, { status: 403 });
-  }
+  if (!session) return forbidden();
 
   const admin = createDatabaseClient();
-  const [{ data: usersData, error: usersError }, { data: assignments, error: assignError }, { data: roles, error: rolesError }] =
-    await Promise.all([
-      admin.auth.admin.listUsers({ page: 1, perPage: 1000 }),
-      admin.from("admin_user_roles").select("user_id, role_code"),
-      admin.from("admin_roles").select("code, name"),
-    ]);
+  const [users, assignments, roles] = await Promise.all([
+    listUsers(),
+    admin.from("admin_user_roles").select("user_id, role_code"),
+    admin.from("admin_roles").select("code, name"),
+  ]);
+  if (assignments.error || roles.error) return jsonError("Failed to load users.", 500);
 
-  if (usersError || assignError || rolesError) {
-    return NextResponse.json(
-      { error: "Failed to load users." },
-      { status: 500 },
-    );
-  }
+  const roleNameByCode = new Map<string, string>(roles.data.map((r: MongoRow) => [r.code, r.name]));
+  const roleByUserId = new Map<string, string>(assignments.data.map((a: MongoRow) => [a.user_id, a.role_code]));
 
-  const roleNameByCode = new Map(roles.map((r: import("@/lib/mongodb").MongoRow) => [r.code, r.name]));
-  const roleByUserId = new Map(assignments.map((a: import("@/lib/mongodb").MongoRow) => [a.user_id, a.role_code]));
-
-  const users = usersData.users.map((u: import("@/lib/mongodb").MongoRow) => {
-    const roleCode = isSuperAdminPhone(u.phone)
-      ? "super_admin"
-      : roleByUserId.get(u.id) ?? null;
-    return {
-      id: u.id,
-      email: typeof u.user_metadata?.contact_email === "string" ? u.user_metadata.contact_email : "",
-      mobile: extractDisplayMobile(u),
-      username:
-        typeof u.user_metadata?.username === "string"
-          ? u.user_metadata.username
-          : typeof u.user_metadata?.full_name === "string"
-            ? u.user_metadata.full_name
-            : "",
-      roleCode,
-      roleName: roleCode ? (roleNameByCode.get(roleCode) ?? roleCode) : "Unassigned",
-      active: isUserActive((u as { banned_until?: string | null }).banned_until),
-      createdAt: u.created_at,
-      lastSignInAt: u.last_sign_in_at ?? null,
-    };
+  return NextResponse.json({
+    users: users.map((user) => {
+      const roleCode = isSuperAdminMobile(user.mobile) ? "super_admin" : roleByUserId.get(user.id) ?? null;
+      return {
+        id: user.id,
+        email: user.contact_email ?? "",
+        mobile: user.mobile,
+        username: user.username ?? "",
+        roleCode,
+        roleName: roleCode ? roleNameByCode.get(roleCode) ?? roleCode : "Unassigned",
+        active: user.active !== false,
+        createdAt: user.created_at,
+        lastSignInAt: user.last_sign_in_at ?? null,
+      };
+    }),
   });
-
-  return NextResponse.json({ users });
 }
 
 export async function POST(request: Request) {
   const session = await hasAdminPermission("users.manage");
-  if (!session) {
-    return NextResponse.json({ error: "Forbidden." }, { status: 403 });
-  }
+  if (!session) return forbidden();
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
-  }
-
-  if (typeof body !== "object" || body === null) {
-    return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
-  }
-
-  const { mobile, password, username, email, roleCode } = body as Record<string, unknown>;
-  const cleanMobile = typeof mobile === "string" ? normalizeMobile(mobile) : null;
-  const cleanEmail = typeof email === "string" ? email.trim() : "";
-  const cleanUsername = typeof username === "string" ? username.trim() : "";
+  const body = await readJson(request);
+  if (!body) return invalidBody();
+  const mobile = typeof body.mobile === "string" ? normalizeMobile(body.mobile) : null;
+  const password = body.password;
+  const username = cleanText(body.username);
+  const email = cleanText(body.email);
+  const roleCode = cleanText(body.roleCode);
 
   if (
-    !cleanMobile ||
-    typeof password !== "string" ||
-    password.length < 6 ||
-    !cleanUsername || cleanUsername.length > 120 ||
-    (cleanEmail !== "" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) ||
-    typeof roleCode !== "string" ||
-    !roleCode.trim()
+    !mobile ||
+    typeof password !== "string" || password.length < 6 ||
+    !username || username.length > 120 ||
+    (email && !EMAIL_RE.test(email)) ||
+    !roleCode
   ) {
-    return NextResponse.json(
-      { error: "Enter a username, valid mobile number, password of at least 6 characters, and role. Email is optional." },
-      { status: 400 },
-    );
+    return jsonError("Enter a username, valid mobile number, password of at least 6 characters, and role. Email is optional.", 400);
   }
-
-  if (isSuperAdminMobile(cleanMobile)) {
-    return NextResponse.json(
-      { error: "This mobile number is reserved for the Super Admin account." },
-      { status: 409 },
-    );
-  }
-
-  const cleanRole = roleCode.trim();
-  const authPhone = mobileToAuthPhone(cleanMobile);
-  if (!authPhone) {
-    return NextResponse.json({ error: "Provide a valid mobile number." }, { status: 400 });
-  }
-
-  if (cleanRole === "super_admin" && session.role !== "super_admin") {
-    return NextResponse.json(
-      { error: "Only a Super Admin can assign the super_admin role." },
-      { status: 403 },
-    );
+  if (isSuperAdminMobile(mobile)) return jsonError("This mobile number is reserved for the Super Admin account.", 409);
+  if (mobile.length < 10) return jsonError("Provide a valid mobile number.", 400);
+  if (roleCode === "super_admin" && session.role !== "super_admin") {
+    return jsonError("Only a Super Admin can assign the super_admin role.", 403);
   }
 
   const admin = createDatabaseClient();
-  const { data: roleRow, error: roleError } = await admin
-    .from("admin_roles")
-    .select("code")
-    .eq("code", cleanRole)
-    .maybeSingle();
+  const { data: role } = await admin.from("admin_roles").select("code").eq("code", roleCode).maybeSingle();
+  if (!role) return jsonError("Selected role does not exist.", 400);
 
-  if (roleError || !roleRow) {
-    return NextResponse.json({ error: "Selected role does not exist." }, { status: 400 });
+  let id: string;
+  try {
+    id = await createUser({ mobile, password, username, email });
+  } catch (error) {
+    return jsonError(error instanceof Error ? error.message : "Could not create user.", 400);
   }
 
-  const { data: created, error: createError } = await admin.auth.admin.createUser({
-    phone: authPhone,
-    password,
-    phone_confirm: true,
-    user_metadata: {
-      username: cleanUsername,
-      mobile: cleanMobile,
-      ...(cleanEmail ? { contact_email: cleanEmail } : {}),
-    },
-  });
-
-  if (createError || !created.user) {
-    return NextResponse.json(
-      { error: createError?.message ?? "Could not create user." },
-      { status: 400 },
-    );
-  }
-
-  const { error: assignError } = await admin.from("admin_user_roles").insert({
-    user_id: created.user.id,
-    role_code: cleanRole,
-  });
-
+  const { error: assignError } = await admin.from("admin_user_roles").insert({ user_id: id, role_code: roleCode });
   if (assignError) {
-    await admin.auth.admin.deleteUser(created.user.id);
-    return NextResponse.json(
-      { error: "Failed to assign role to user." },
-      { status: 500 },
-    );
+    await deleteUser(id);
+    return jsonError("Failed to assign role to user.", 500);
   }
 
-  await recordAuditLog({
-    actorId: session.userId,
-    action: "user.created",
-    targetUserId: created.user.id,
-    details: { username: cleanUsername, roleCode: cleanRole },
-  });
-
-  clearAdminSessionCache();
-
-  return NextResponse.json({ ok: true, id: created.user.id }, { status: 201 });
+  await recordAuditLog({ actorId: session.userId, action: "user.created", targetUserId: id, details: { username, roleCode } });
+  return NextResponse.json({ ok: true, id }, { status: 201 });
 }

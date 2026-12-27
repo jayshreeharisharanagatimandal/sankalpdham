@@ -2,7 +2,6 @@
 
 import { useCallback, useMemo, useState, type FormEvent } from "react";
 import { ChevronRightIcon, PlusIcon } from "@/components/admin/icons";
-import { LoadingAction } from "@/components/admin/loader";
 import {
   ChoiceChips,
   ConfirmDialog,
@@ -236,7 +235,7 @@ export function UsersManager({ currentUserId, currentUserRole, canManage }: User
                     onClick={() => void updateUser(viewing.id, { active: true }, t("userTurnedOn"))}
                     type="button"
                   >
-                    <LoadingAction loading={busyId === viewing.id}>{busyId === viewing.id ? t("saving") : t("turnOnUser")}</LoadingAction>
+                    {busyId === viewing.id ? t("saving") : t("turnOnUser")}
                   </button>
                 )}
               </>
@@ -254,7 +253,7 @@ export function UsersManager({ currentUserId, currentUserRole, canManage }: User
       <Sheet
         footer={
           <button className="s-btn s-btn-primary s-btn-big s-btn-block" disabled={creating} form="user-form" type="submit">
-            <LoadingAction loading={creating}>{creating ? t("adding") : t("addUser")}</LoadingAction>
+            {creating ? t("adding") : t("addUser")}
           </button>
         }
         onClose={closeCreate}

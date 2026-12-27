@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
-import { useCallback, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { ThemeIconButton, ThemeToggle } from "@/components/admin/theme-toggle";
 import {
   ChartIcon,
@@ -17,12 +17,14 @@ import {
   UsersIcon,
 } from "@/components/admin/icons";
 import { ConfirmDialog, Sheet } from "@/components/admin/simple-ui";
+import { firstReportUrl } from "@/components/admin/report-url";
 import { InstallAppButton } from "@/components/pwa";
 import { siteConfig } from "@/config/site";
 import { LanguageSwitch, useI18n } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/messages";
+import { preload } from "@/lib/use-cached-json";
 
-export type NavHref =
+type NavHref =
   | "/admin"
   | "/admin/donations"
   | "/admin/expenses"
@@ -39,7 +41,7 @@ type NavDef = {
   tab: boolean;
 };
 
-export const NAV_ITEMS: NavDef[] = [
+const NAV_ITEMS: NavDef[] = [
   { href: "/admin", label: "nav.home", perm: "dashboard.view", icon: HomeIcon, tab: true },
   { href: "/admin/donations", label: "nav.donations", perm: "donations.view", icon: InIcon, tab: true },
   { href: "/admin/expenses", label: "nav.expenses", perm: "expenses.view", icon: OutIcon, tab: true },
@@ -48,6 +50,9 @@ export const NAV_ITEMS: NavDef[] = [
   { href: "/admin/roles", label: "nav.roles", perm: "roles.manage", icon: ShieldIcon, tab: false },
 ];
 
+/** "/admin" matches every page, so the more specific addresses are tried first. */
+const LONGEST_FIRST = [...NAV_ITEMS].sort((a, b) => b.href.length - a.href.length);
+
 /** Marks the tapped menu item straight away while its page loads. */
 function PendingMark({ children, className }: { children: ReactNode; className: string }) {
   const { pending } = useLinkStatus();
@@ -55,9 +60,7 @@ function PendingMark({ children, className }: { children: ReactNode; className: 
 }
 
 function activeHref(pathname: string): NavHref | null {
-  const match = [...NAV_ITEMS]
-    .sort((a, b) => b.href.length - a.href.length)
-    .find((i) => pathname === i.href || pathname.startsWith(`${i.href}/`));
+  const match = LONGEST_FIRST.find((i) => pathname === i.href || pathname.startsWith(`${i.href}/`));
   return match?.href ?? null;
 }
 
@@ -77,7 +80,7 @@ function AppVersion({ version }: { version: string }) {
 }
 
 /** Sign-out button that asks "Sign out?" first. */
-function SignOutButton({ block = false, iconOnly = false }: { block?: boolean; iconOnly?: boolean }) {
+function SignOutButton({ iconOnly = false }: { iconOnly?: boolean }) {
   const { t } = useI18n();
   const formRef = useRef<HTMLFormElement | null>(null);
   const [asking, setAsking] = useState(false);
@@ -88,7 +91,7 @@ function SignOutButton({ block = false, iconOnly = false }: { block?: boolean; i
       <form action="/api/admin/auth/logout" method="post" ref={formRef}>
         <button
           aria-label={t("signOut")}
-          className={iconOnly ? "s-icon-btn s-icon-btn-soft" : `s-btn s-btn-signout${block ? " s-btn-block" : ""}`}
+          className={iconOnly ? "s-icon-btn s-icon-btn-soft" : "s-btn s-btn-signout s-btn-block"}
           onClick={() => setAsking(true)}
           title={t("signOut")}
           type="button"
@@ -139,6 +142,14 @@ export function AdminFrame({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const closeSettings = useCallback(() => setSettingsOpen(false), []);
 
+  // Fetch the other tabs' data in the background, so they open without waiting.
+  useEffect(() => {
+    if (permissions.includes("dashboard.view")) preload("/api/admin/folders");
+    if (permissions.includes("donations.view")) preload("/api/admin/donations");
+    if (permissions.includes("expenses.view")) preload("/api/admin/expenses");
+    if (permissions.includes("analytics.view")) preload(firstReportUrl());
+  }, [permissions]);
+
   const perms = new Set(permissions);
   const visibleNav = NAV_ITEMS.filter((item) =>
     perms.has(item.perm) && (item.href !== "/admin/roles" || roleCode === "super_admin"),
@@ -153,7 +164,7 @@ export function AdminFrame({
       {/* ── Computer: left menu ── */}
       <aside className="s-sidebar">
         <Link aria-label={siteConfig.name} className="s-side-logo" href="/admin">
-          <Image alt={siteConfig.name} height={174} priority src={siteConfig.logo.color} width={192} />
+          <Image alt={siteConfig.name} height={174} priority src={siteConfig.logo} width={192} />
         </Link>
 
         <nav className="s-side-nav">
@@ -205,15 +216,15 @@ export function AdminFrame({
           <div className="s-topbar-actions">
             <LanguageSwitch compact short />
             <ThemeIconButton />
-          <button
-            aria-label={t("settings")}
-            className="s-avatar s-avatar-btn"
-            onClick={() => setSettingsOpen(true)}
-            title={t("settings")}
-            type="button"
-          >
-            {initial}
-          </button>
+            <button
+              aria-label={t("settings")}
+              className="s-avatar s-avatar-btn"
+              onClick={() => setSettingsOpen(true)}
+              title={t("settings")}
+              type="button"
+            >
+              {initial}
+            </button>
           </div>
         </header>
 
@@ -257,7 +268,7 @@ export function AdminFrame({
             <ThemeToggle />
           </div>
 
-          <InstallAppButton block />
+          <InstallAppButton />
 
           {extraNav.length > 0 && (
             <div className="s-list">
@@ -271,7 +282,7 @@ export function AdminFrame({
             </div>
           )}
 
-          <SignOutButton block />
+          <SignOutButton />
           <AppVersion version={appVersion} />
         </div>
       </Sheet>

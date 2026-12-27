@@ -45,11 +45,7 @@ export default async function AdminPage() {
         </div>
       </section>
 
-      <HomeBoard
-        perms={{
-          manageFolders: perms.has("folders.manage"),
-        }}
-      />
+      <HomeBoard canManageFolders={perms.has("folders.manage")} />
 
       {(perms.has("users.read") || perms.has("roles.manage")) && (
         <section className="s-stack-sm" style={{ marginTop: 28 }}>
@@ -95,7 +91,7 @@ export default async function AdminPage() {
             <span className="s-muted">{t("screenColour")}</span>
             <ThemeToggle />
           </div>
-          <InstallAppButton block />
+          <InstallAppButton />
         </div>
       </section>
 

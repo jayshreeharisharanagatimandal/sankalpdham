@@ -1,6 +1,7 @@
 import { MongoClient } from "mongodb";
 import { randomBytes, randomUUID, scrypt as scryptCallback } from "node:crypto";
 import { promisify } from "node:util";
+import { ensureIndexes } from "./indexes.mjs";
 const scrypt = promisify(scryptCallback);
 const uri = process.env.MONGODB_URI;
 const dbName = process.env.MONGODB_DB || "sankalpdham";
@@ -27,13 +28,7 @@ const client = new MongoClient(uri);
 await client.connect();
 try {
   const db = client.db(dbName); const now = new Date().toISOString();
-  await Promise.all([
-    db.collection("users").createIndex({ mobile: 1 }, { unique: true }),
-    db.collection("roles").createIndex({ code: 1 }, { unique: true }),
-    db.collection("permissions").createIndex({ code: 1 }, { unique: true }),
-    db.collection("rolePermissions").createIndex({ role_code: 1, permission_code: 1 }, { unique: true }),
-    db.collection("userRoles").createIndex({ user_id: 1, role_code: 1 }, { unique: true }),
-  ]);
+  await ensureIndexes(db);
   await db.collection("permissions").bulkWrite(permissions.map((p) => ({ updateOne: { filter: { code: p.code }, update: { $set: p }, upsert: true } })));
   const roles = [
     { code: "super_admin", name: "Super Admin", description: "All permissions, including permissions added later." },

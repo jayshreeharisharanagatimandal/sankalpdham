@@ -9,11 +9,12 @@ import {
   EmptyState,
   EntryRow,
   Floating,
+  HistoryRows,
   ListSkeleton,
+  ResultDialog,
   Sheet,
   Skeleton,
   formatMoney,
-  formatTimestamp,
   groupByDay,
   uniqueRecent,
   useFmt,
@@ -27,9 +28,12 @@ type LoadResult = { expenses?: Expense[]; total?: number; totalAmount?: number; 
 
 const LIST_URL = "/api/admin/expenses";
 
+/** After saving: refresh this list and anything else showing money (Home, Reports). */
+const refreshLists = () => revalidateMatching("/api/admin/analytics", LIST_URL);
+
 export function ExpensesManager({ canWrite, startAdding = false }: { canWrite: boolean; startAdding?: boolean }) {
   const filters = useListFilters("all");
-  const listUrl = Object.keys(filters.params).length ? `${LIST_URL}?${new URLSearchParams(filters.params).toString()}` : LIST_URL;
+  const listUrl = Object.keys(filters.params).length ? `${LIST_URL}?${new URLSearchParams(filters.params)}` : LIST_URL;
   const { data, loading, error: loadError } = useCachedJson<LoadResult>(listUrl);
   const expenses = useMemo(() => data?.expenses ?? [], [data]);
   const total = data?.total ?? 0;
@@ -39,14 +43,10 @@ export function ExpensesManager({ canWrite, startAdding = false }: { canWrite: b
   const [viewing, setViewing] = useState<Expense | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<Expense | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [saveResult, setSaveResult] = useState<{ kind: "success" | "error"; message: string } | null>(null);
   const [toast, showToast] = useToast();
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const fmt = useFmt();
-
-  // After saving: refresh this list and anything else showing money (Home, Reports).
-  const reload = useCallback(async () => {
-    revalidateMatching("/api/admin/analytics", LIST_URL);
-  }, []);
 
   function openAdd() {
     setEditing(null);
@@ -62,14 +62,11 @@ export function ExpensesManager({ canWrite, startAdding = false }: { canWrite: b
 
   const closeForm = useCallback(() => setFormOpen(false), []);
   const closeView = useCallback(() => setViewing(null), []);
-  const handleSaved = useCallback(
-    (message: string) => {
-      setFormOpen(false);
-      showToast(message);
-      void reload();
-    },
-    [reload, showToast],
-  );
+  const handleSaved = useCallback((message: string) => {
+    setFormOpen(false);
+    setSaveResult({ kind: "success", message });
+    refreshLists();
+  }, []);
 
   async function handleDelete() {
     if (!confirmDelete) return;
@@ -81,7 +78,7 @@ export function ExpensesManager({ canWrite, startAdding = false }: { canWrite: b
       setConfirmDelete(null);
       setViewing(null);
       showToast(t("expenseDeleted"));
-      await reload();
+      refreshLists();
     } catch {
       showToast(t("noInternet"), "error");
     } finally {
@@ -89,40 +86,37 @@ export function ExpensesManager({ canWrite, startAdding = false }: { canWrite: b
     }
   }
 
-  const filtered = expenses;
-
   const descriptionSuggestions = useMemo(() => uniqueRecent(expenses.map((x) => x.description)), [expenses]);
-  const groups = groupByDay(filtered, (x) => x.expense_at);
-  const shownTotal = filtered.reduce((s, x) => s + Number(x.amount), 0);
+  const groups = groupByDay(expenses, (x) => x.expense_at);
 
   return (
     <div className="s-stack">
       <div className="s-toolbar">
-      <div className="s-summary s-summary-out">
-        <span className="s-summary-icon"><OutIcon size={26} /></span>
-        <span className="s-summary-body">
-        <span className="s-summary-label">{filters.active ? t("expensesTotalMatching") : t("allExpensesTotal")}</span>
-        {loading ? (
-          <>
-            <Skeleton height={38} width={170} />
-            <Skeleton height={14} width={90} />
-          </>
-        ) : (
-          <>
-            <span className="s-summary-value">{formatMoney(data?.totalAmount ?? shownTotal)}</span>
-            <span className="s-summary-sub">
-              {total === 1 ? t("entry") : t("entries", { n: total })}
-            </span>
-          </>
-        )}
-        </span>
-      </div>
+        <div className="s-summary s-summary-out">
+          <span className="s-summary-icon"><OutIcon size={26} /></span>
+          <span className="s-summary-body">
+            <span className="s-summary-label">{filters.active ? t("expensesTotalMatching") : t("allExpensesTotal")}</span>
+            {loading ? (
+              <>
+                <Skeleton height={38} width={170} />
+                <Skeleton height={14} width={90} />
+              </>
+            ) : (
+              <>
+                <span className="s-summary-value">{formatMoney(data?.totalAmount ?? 0)}</span>
+                <span className="s-summary-sub">
+                  {total === 1 ? t("entry") : t("entries", { n: total })}
+                </span>
+              </>
+            )}
+          </span>
+        </div>
 
-      {canWrite && (
-        <button className="s-btn s-btn-out s-btn-big s-desktop-only" onClick={openAdd} type="button">
-          <PlusIcon /> {t("addExpense")}
-        </button>
-      )}
+        {canWrite && (
+          <button className="s-btn s-btn-out s-btn-big s-desktop-only" onClick={openAdd} type="button">
+            <PlusIcon /> {t("addExpense")}
+          </button>
+        )}
       </div>
 
       <FilterBar filters={filters} placeholder={t("searchExpenses")} />
@@ -131,7 +125,7 @@ export function ExpensesManager({ canWrite, startAdding = false }: { canWrite: b
 
       {loading ? (
         <ListSkeleton groups={2} rows={3} />
-      ) : filtered.length === 0 ? (
+      ) : expenses.length === 0 ? (
         <EmptyState
           text={filters.active ? t("tryDifferent") : canWrite ? t("addFirstExpense") : undefined}
           title={filters.active ? t("nothingFound") : t("noExpenses")}
@@ -189,10 +183,7 @@ export function ExpensesManager({ canWrite, startAdding = false }: { canWrite: b
             <div className="s-details">
               <DetailRow label={t("date")}>{fmt.day(viewing.expense_at)}</DetailRow>
               <DetailRow label={t("paidBy")}>{fmt.mode(viewing.mode)}</DetailRow>
-              <DetailRow label={t("createdBy")}>{viewing.created_by_name || t("unknownUser")}</DetailRow>
-              <DetailRow label={t("createdAt")}>{formatTimestamp(viewing.created_at, locale)}</DetailRow>
-              {viewing.updated_by ? <DetailRow label={t("editedBy")}>{viewing.updated_by_name || t("unknownUser")}</DetailRow> : null}
-              {viewing.updated_by ? <DetailRow label={t("editedAt")}>{formatTimestamp(viewing.updated_at, locale)}</DetailRow> : null}
+              <HistoryRows entry={viewing} />
             </div>
             {viewing.proof_url ? (
               isPdfPath(viewing.proof_path) ? (
@@ -216,6 +207,7 @@ export function ExpensesManager({ canWrite, startAdding = false }: { canWrite: b
         descriptionSuggestions={descriptionSuggestions}
         editing={editing}
         onClose={closeForm}
+        onSaveFailed={(message) => setSaveResult({ kind: "error", message })}
         onSaved={handleSaved}
         open={formOpen}
       />
@@ -231,6 +223,7 @@ export function ExpensesManager({ canWrite, startAdding = false }: { canWrite: b
       />
 
       {toast}
+      {saveResult && <ResultDialog kind={saveResult.kind} message={saveResult.message} onClose={() => setSaveResult(null)} />}
     </div>
   );
 }

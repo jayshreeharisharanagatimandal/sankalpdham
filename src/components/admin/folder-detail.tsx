@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { DonationFormSheet, type Donation } from "@/components/admin/donation-form";
 import { ExpenseFormSheet, isPdfPath, type Expense } from "@/components/admin/expense-form";
+import { FolderFormSheet, type Folder } from "@/components/admin/folder-form";
 import { FileIcon, InIcon, OutIcon } from "@/components/admin/icons";
 import {
   ChoiceChips,
@@ -12,30 +13,19 @@ import {
   DetailRow,
   EmptyState,
   EntryRow,
-  Field,
+  HistoryRows,
   ListSkeleton,
+  ResultDialog,
   Sheet,
   Skeleton,
-  focusFirstError,
   formatMoney,
-  formatTimestamp,
   uniqueRecent,
   useFmt,
   useToast,
 } from "@/components/admin/simple-ui";
 import { pickFolderName } from "@/lib/folder-name";
 import { useI18n } from "@/lib/i18n/client";
-import { LoadingAction } from "@/components/admin/loader";
 import { revalidateMatching, useCachedJson } from "@/lib/use-cached-json";
-
-type Folder = {
-  id: string;
-  name: string;
-  name_en?: string | null;
-  name_gu?: string | null;
-  name_hi?: string | null;
-  description: string | null;
-};
 
 type FolderResponse = {
   folder: Folder;
@@ -66,7 +56,7 @@ export function FolderDetail({
   };
 }) {
   const router = useRouter();
-  const { t, lang, locale } = useI18n();
+  const { t, lang } = useI18n();
   const fmt = useFmt();
   const [toast, showToast] = useToast();
 
@@ -81,14 +71,8 @@ export function FolderDetail({
   const [viewing, setViewing] = useState<CombinedItem | null>(null);
   const [confirmDeleteEntry, setConfirmDeleteEntry] = useState<CombinedItem | null>(null);
   const [deletingEntry, setDeletingEntry] = useState(false);
+  const [saveResult, setSaveResult] = useState<{ kind: "success" | "error"; message: string } | null>(null);
 
-  /* Folder rename / delete */
-  const [showRename, setShowRename] = useState(false);
-  const [renameEn, setRenameEn] = useState("");
-  const [renameGu, setRenameGu] = useState("");
-  const [renameHi, setRenameHi] = useState("");
-  const [renameDesc, setRenameDesc] = useState("");
-  const [renameErr, setRenameErr] = useState<string | undefined>(undefined);
   const [renaming, setRenaming] = useState(false);
   const [confirmDeleteFolder, setConfirmDeleteFolder] = useState(false);
   const [deletingFolder, setDeletingFolder] = useState(false);
@@ -119,9 +103,7 @@ export function FolderDetail({
       })),
     ];
     list.sort((a, b) => (b.date + b.created).localeCompare(a.date + a.created));
-    if (filter === "in") return list.filter((i) => i.kind === "in");
-    if (filter === "out") return list.filter((i) => i.kind === "out");
-    return list;
+    return filter === "all" ? list : list.filter((i) => i.kind === filter);
   }, [folderQ.data, filter]);
 
   const donorSuggestions = useMemo(
@@ -139,15 +121,17 @@ export function FolderDetail({
     setEditingExpense(null);
   }, []);
 
+  const closeRename = useCallback(() => setRenaming(false), []);
+  const closeView = useCallback(() => setViewing(null), []);
+
   const handleSaved = useCallback(
-    async (msg: string) => {
+    (msg: string) => {
       closeForms();
       setViewing(null);
-      showToast(msg);
+      setSaveResult({ kind: "success", message: msg });
       revalidateMatching("/api/admin/");
-      await folderQ.reload();
     },
-    [closeForms, showToast, folderQ],
+    [closeForms],
   );
 
   async function handleDeleteEntry() {
@@ -168,55 +152,10 @@ export function FolderDetail({
       setViewing(null);
       showToast(wasDonation ? t("donationDeleted") : t("expenseDeleted"));
       revalidateMatching("/api/admin/");
-      await folderQ.reload();
     } catch {
       showToast(t("noInternet"), "error");
     } finally {
       setDeletingEntry(false);
-    }
-  }
-
-  function openRename() {
-    if (!folder) return;
-    setRenameEn(folder.name_en ?? folder.name ?? "");
-    setRenameGu(folder.name_gu ?? "");
-    setRenameHi(folder.name_hi ?? "");
-    setRenameDesc(folder.description ?? "");
-    setRenameErr(undefined);
-    setShowRename(true);
-  }
-
-  async function handleRename(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    if (!renameEn.trim() && !renameGu.trim() && !renameHi.trim()) {
-      setRenameErr(t("enterFolderName"));
-      requestAnimationFrame(() => focusFirstError(e.currentTarget));
-      return;
-    }
-    setRenaming(true);
-    try {
-      const res = await fetch(`/api/admin/folders/${folderId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name_en: renameEn.trim(),
-          name_gu: renameGu.trim(),
-          name_hi: renameHi.trim(),
-          description: renameDesc.trim() || null,
-        }),
-      });
-      if (!res.ok) {
-        showToast(t("couldNotSave"), "error");
-        return;
-      }
-      setShowRename(false);
-      showToast(t("folderUpdated"));
-      revalidateMatching("/api/admin/folders");
-      await folderQ.reload();
-    } catch {
-      showToast(t("noInternet"), "error");
-    } finally {
-      setRenaming(false);
     }
   }
 
@@ -248,7 +187,7 @@ export function FolderDetail({
         </Link>
         {perms.manageFolders && folder && (
           <div style={{ display: "flex", gap: 8 }}>
-            <button className="s-btn s-btn-soft" onClick={openRename} type="button">
+            <button className="s-btn s-btn-soft" onClick={() => setRenaming(true)} type="button">
               {t("renameFolder")}
             </button>
             <button className="s-btn s-btn-danger-soft" onClick={() => setConfirmDeleteFolder(true)} type="button">
@@ -393,7 +332,7 @@ export function FolderDetail({
       </section>
 
       {/* View entry sheet */}
-      <Sheet onClose={() => setViewing(null)} open={Boolean(viewing)} title={viewing?.title ?? ""}>
+      <Sheet onClose={closeView} open={Boolean(viewing)} title={viewing?.title ?? ""}>
         {viewing && (
           <div className="s-stack">
             <div className="s-details">
@@ -404,10 +343,7 @@ export function FolderDetail({
               </DetailRow>
               <DetailRow label={t("date")}>{fmt.day(viewing.date)}</DetailRow>
               <DetailRow label={t("howPaid")}>{fmt.mode(viewing.mode)}</DetailRow>
-              <DetailRow label={t("createdBy")}>{viewing.raw.created_by_name || t("unknownUser")}</DetailRow>
-              <DetailRow label={t("createdAt")}>{formatTimestamp(viewing.raw.created_at, locale)}</DetailRow>
-              {viewing.raw.updated_by ? <DetailRow label={t("editedBy")}>{viewing.raw.updated_by_name || t("unknownUser")}</DetailRow> : null}
-              {viewing.raw.updated_by ? <DetailRow label={t("editedAt")}>{formatTimestamp(viewing.raw.updated_at, locale)}</DetailRow> : null}
+              <HistoryRows entry={viewing.raw} />
               {viewing.kind === "in" && viewing.raw.receipt_no && (
                 <DetailRow label={t("receiptNo")}>{viewing.raw.receipt_no}</DetailRow>
               )}
@@ -468,6 +404,7 @@ export function FolderDetail({
           folderId={folderId}
           nameSuggestions={donorSuggestions}
           onClose={closeForms}
+          onSaveFailed={(message) => setSaveResult({ kind: "error", message })}
           onSaved={handleSaved}
           open={adding === "donation" || Boolean(editingDonation)}
         />
@@ -480,74 +417,31 @@ export function FolderDetail({
           editing={editingExpense}
           folderId={folderId}
           onClose={closeForms}
+          onSaveFailed={(message) => setSaveResult({ kind: "error", message })}
           onSaved={handleSaved}
           open={adding === "expense" || Boolean(editingExpense)}
         />
       )}
 
-      {/* Rename folder */}
-      <Sheet
-        footer={
-          <button className="s-btn s-btn-primary s-btn-big s-btn-block" disabled={renaming} form="folder-rename-form" type="submit">
-            <LoadingAction loading={renaming}>{renaming ? t("saving") : t("saveChanges")}</LoadingAction>
-          </button>
-        }
-        onClose={() => setShowRename(false)}
-        open={showRename}
-        title={t("renameFolder")}
-      >
-        <form className="s-stack" id="folder-rename-form" noValidate onSubmit={handleRename}>
-          <Field error={renameErr} label={t("folderNameEn")}>
-            <input
-              autoFocus
-              className="s-input"
-              maxLength={120}
-              onChange={(e) => {
-                setRenameEn(e.target.value);
-                setRenameErr(undefined);
-              }}
-              value={renameEn}
-            />
-          </Field>
-          <Field label={t("folderNameGu")}>
-            <input
-              className="s-input"
-              maxLength={120}
-              onChange={(e) => {
-                setRenameGu(e.target.value);
-                setRenameErr(undefined);
-              }}
-              value={renameGu}
-            />
-          </Field>
-          <Field label={t("folderNameHi")}>
-            <input
-              className="s-input"
-              maxLength={120}
-              onChange={(e) => {
-                setRenameHi(e.target.value);
-                setRenameErr(undefined);
-              }}
-              value={renameHi}
-            />
-          </Field>
-          <Field label={t("folderDesc")}>
-            <input
-              className="s-input"
-              maxLength={200}
-              onChange={(e) => setRenameDesc(e.target.value)}
-              value={renameDesc}
-            />
-          </Field>
-        </form>
-      </Sheet>
+      {folder && (
+        <FolderFormSheet
+          editing={folder}
+          onClose={closeRename}
+          onSaved={() => {
+            setRenaming(false);
+            showToast(t("folderUpdated"));
+            revalidateMatching("/api/admin/folders");
+          }}
+          open={renaming}
+        />
+      )}
 
       {/* Confirm delete entry */}
       <ConfirmDialog
         busy={deletingEntry}
         busyLabel={t("deleting")}
         confirmLabel={t("yesDelete")}
-        message={confirmDeleteEntry ? confirmDeleteEntry.title : undefined}
+        message={confirmDeleteEntry?.title}
         onCancel={() => setConfirmDeleteEntry(null)}
         onConfirm={handleDeleteEntry}
         open={Boolean(confirmDeleteEntry)}
@@ -567,6 +461,7 @@ export function FolderDetail({
       />
 
       {toast}
+      {saveResult && <ResultDialog kind={saveResult.kind} message={saveResult.message} onClose={() => setSaveResult(null)} />}
     </div>
   );
 }

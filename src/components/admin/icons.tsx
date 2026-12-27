@@ -106,9 +106,6 @@ export const ShieldIcon = (p: IconProps) => (
 export const ChevronRightIcon = (p: IconProps) => (
   <Svg {...p}><path d="m9.5 6 6 6-6 6" /></Svg>
 );
-export const ChevronDownIcon = (p: IconProps) => (
-  <Svg {...p}><path d="m6 9.5 6 6 6-6" /></Svg>
-);
 export const AlertIcon = (p: IconProps) => (
   <Svg {...p}><circle cx="12" cy="12" r="8.8" /><path d="M12 7.8v5" /><path d="M12 16.3v.01" /></Svg>
 );
@@ -116,18 +113,6 @@ export const FileIcon = (p: IconProps) => (
   <Svg {...p}>
     <path d="M13.5 3.5H7A1.5 1.5 0 0 0 5.5 5v14A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V8.5z" />
     <path d="M13.5 3.5v5h5" />
-  </Svg>
-);
-export const GlobeIcon = (p: IconProps) => (
-  <Svg {...p}>
-    <circle cx="12" cy="12" r="8.8" />
-    <path d="M3.4 12h17.2" />
-    <path d="M12 3.2c2.4 2.4 3.6 5.4 3.6 8.8s-1.2 6.4-3.6 8.8c-2.4-2.4-3.6-5.4-3.6-8.8S9.6 5.6 12 3.2z" />
-  </Svg>
-);
-export const SunMoonIcon = (p: IconProps) => (
-  <Svg {...p}>
-    <path d="M12 3.2a8.8 8.8 0 1 0 8.8 8.8A6.8 6.8 0 0 1 12 3.2z" />
   </Svg>
 );
 export const DownloadIcon = (p: IconProps) => (

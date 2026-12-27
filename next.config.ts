@@ -20,6 +20,8 @@ const nextConfig: NextConfig = {
     ];
   },
   experimental: {
+    // Pages already visited open instantly for 5 minutes; their data still refreshes in the background.
+    staleTimes: { dynamic: 300 },
     agentFeedback: true,
   },
   cacheComponents: true,

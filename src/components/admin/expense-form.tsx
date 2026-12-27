@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { compressImageToMaxBytes } from "@/lib/image-compress";
 import { AlertIcon, CameraIcon, FileIcon } from "@/components/admin/icons";
-import { LoadingAction } from "@/components/admin/loader";
 import {
   AmountInput,
   ChoiceChips,
@@ -51,6 +50,7 @@ export function ExpenseFormSheet({
   descriptionSuggestions = [],
   onClose,
   onSaved,
+  onSaveFailed,
 }: {
   open: boolean;
   editing: Expense | null;
@@ -58,6 +58,7 @@ export function ExpenseFormSheet({
   descriptionSuggestions?: string[];
   onClose: () => void;
   onSaved: (message: string) => void;
+  onSaveFailed: (message: string) => void;
 }) {
   const { t } = useI18n();
   const [busy, setBusy] = useState<"idle" | "saving" | "photo">("idle");
@@ -67,7 +68,7 @@ export function ExpenseFormSheet({
     <Sheet
       footer={
         <button className="s-btn s-btn-out s-btn-big s-btn-block" disabled={busy !== "idle"} form={formId} type="submit">
-          <LoadingAction loading={busy !== "idle"}>{busy === "saving" ? t("saving") : busy === "photo" ? t("preparingPhoto") : editing ? t("saveChanges") : t("saveExpense")}</LoadingAction>
+          {busy === "saving" ? t("saving") : busy === "photo" ? t("preparingPhoto") : editing ? t("saveChanges") : t("saveExpense")}
         </button>
       }
       onClose={onClose}
@@ -80,6 +81,7 @@ export function ExpenseFormSheet({
         folderId={folderId}
         formId={formId}
         key={editing?.id ?? "new"}
+        onSaveFailed={onSaveFailed}
         onSaved={onSaved}
         setBusy={setBusy}
       />
@@ -93,6 +95,7 @@ function ExpenseFields({
   formId,
   descriptionSuggestions,
   onSaved,
+  onSaveFailed,
   setBusy,
 }: {
   editing: Expense | null;
@@ -100,6 +103,7 @@ function ExpenseFields({
   formId: string;
   descriptionSuggestions: string[];
   onSaved: (message: string) => void;
+  onSaveFailed: (message: string) => void;
   setBusy: (v: "idle" | "saving" | "photo") => void;
 }) {
   const [description, setDescription] = useState(editing?.description ?? "");
@@ -219,12 +223,14 @@ function ExpenseFields({
       const json = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
         setFormError(res.status >= 500 || !json.error ? t("couldNotSave") : json.error);
+        onSaveFailed(t("couldNotSave"));
         formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
         return;
       }
       onSaved(editing ? t("expenseUpdated") : t("savedExpense", { amount: formatMoney(value) }));
     } catch {
       setFormError(t("noInternet"));
+      onSaveFailed(t("noInternet"));
     } finally {
       setSubmitting(false);
       setBusy("idle");
@@ -289,7 +295,7 @@ function ExpenseFields({
           </div>
         ) : (
           <label className="s-upload" htmlFor="expense-proof">
-            {compressing ? <LoadingAction loading>{t("preparingPhoto")}</LoadingAction> : <><CameraIcon size={28} />{t("takePhoto")}</>}
+            {compressing ? t("preparingPhoto") : <><CameraIcon size={28} />{t("takePhoto")}</>}
           </label>
         )}
       </Field>

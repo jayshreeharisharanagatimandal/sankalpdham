@@ -47,7 +47,6 @@ export function useListFilters(defaultPeriod: Period) {
     return p;
   }, [from, to, mode, search]);
 
-  const extraCount = (mode !== "all" ? 1 : 0);
   const active = period !== defaultPeriod || mode !== "all" || Boolean(search);
 
   function clear() {
@@ -59,22 +58,22 @@ export function useListFilters(defaultPeriod: Period) {
 
   return {
     period, setPeriod, customFrom, setCustomFrom, customTo, setCustomTo,
-    mode, setMode, searchInput, setSearchInput, search,
-    from, to, params, extraCount, active, clear,
+    mode, setMode, searchInput, setSearchInput,
+    from, to, params, active, clear,
   };
 }
 
-export type ListFilters = ReturnType<typeof useListFilters>;
+type ListFilters = ReturnType<typeof useListFilters>;
+
+const PERIODS: Period[] = ["all", "this-month", "last-month", "this-year", "custom"];
 
 /** Sleek filter bar: search + filter button, one swipeable row of periods, details on demand. */
 export function FilterBar({
   filters: f,
   placeholder,
-  periods = ["all", "this-month", "last-month", "this-year", "custom"],
 }: {
   filters: ListFilters;
   placeholder: string;
-  periods?: Period[];
 }) {
   const { t } = useI18n();
   const fmt = useFmt();
@@ -109,7 +108,7 @@ export function FilterBar({
         <button
           aria-expanded={open}
           aria-label={t("filters")}
-          className={`s-filter-btn${open ? " open" : ""}${f.extraCount ? " on" : ""}`}
+          className={`s-filter-btn${open ? " open" : ""}${f.mode !== "all" ? " on" : ""}`}
           onClick={() => setOpen((v) => !v)}
           title={t("filters")}
           type="button"
@@ -119,12 +118,12 @@ export function FilterBar({
             <circle cx="16" cy="7" r="2.2" />
             <circle cx="10" cy="17" r="2.2" />
           </svg>
-          {f.extraCount > 0 && <span className="s-filter-count">{f.extraCount}</span>}
+          {f.mode !== "all" && <span className="s-filter-count">1</span>}
         </button>
       </div>
 
       <div aria-label={t("chooseDates")} className="s-period-row" role="radiogroup">
-        {periods.map((p) => (
+        {PERIODS.map((p) => (
           <button
             aria-checked={f.period === p}
             className={`s-period${f.period === p ? " active" : ""}`}

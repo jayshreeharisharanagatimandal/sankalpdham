@@ -35,10 +35,10 @@ function signParams(params: Record<string, string | number>, apiSecret: string):
 
 export async function uploadToCloudinary(
   file: File,
-  folder = "sankalpdham/expense-proofs",
 ): Promise<{ publicId: string; resourceType: string; secureUrl: string }> {
   const { cloudName, apiKey, apiSecret } = getCloudinaryConfig();
   const timestamp = Math.floor(Date.now() / 1000);
+  const folder = "sankalpdham/expense-proofs";
   const signature = signParams({ folder, timestamp }, apiSecret);
 
   const formData = new FormData();

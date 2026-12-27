@@ -35,13 +35,9 @@ function getServerSnapshot(): ThemeMode {
 
 function applyTheme(mode: ThemeMode) {
   try {
-    if (mode === "auto") {
-      window.localStorage.setItem(STORAGE_KEY, "auto");
-      delete document.documentElement.dataset.theme;
-    } else {
-      window.localStorage.setItem(STORAGE_KEY, mode);
-      document.documentElement.dataset.theme = mode;
-    }
+    window.localStorage.setItem(STORAGE_KEY, mode);
+    if (mode === "auto") delete document.documentElement.dataset.theme;
+    else document.documentElement.dataset.theme = mode;
     window.dispatchEvent(new Event(EVENT_NAME));
   } catch {
     // ignore storage errors

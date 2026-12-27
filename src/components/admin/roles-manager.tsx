@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { AuditCleanup } from "@/components/admin/audit-cleanup";
 import { PlusIcon, ShieldIcon, TrashIcon } from "@/components/admin/icons";
 import {
   ChoiceChips,
@@ -11,8 +12,8 @@ import {
   Skeleton,
   useToast,
 } from "@/components/admin/simple-ui";
+import { CORE_PERMISSIONS } from "@/lib/auth/permissions";
 import { useI18n } from "@/lib/i18n/client";
-import { LoadingAction } from "@/components/admin/loader";
 
 type RoleItem = {
   code: string;
@@ -24,28 +25,21 @@ type RoleItem = {
 type PermissionItem = { code: string; description: string };
 type AuditItem = {
   id: string; action: string; actorName: string;
-  targetName: string | null; details: Record<string, unknown>; createdAt: string;
+  targetName: string | null; createdAt: string;
 };
-
-const PROTECTED_SUPER = new Set(["dashboard.view", "users.read", "users.manage", "roles.manage", "donations.view_all", "expenses.view_all"]);
-const CORE_PERMISSIONS = new Set([
-  "dashboard.view", "users.read", "users.manage", "roles.manage",
-  "audit.read", "settings.manage", "data_entry.view", "data_entry.write",
-]);
 
 const MODULE_ORDER = ["dashboard", "donations", "expenses", "analytics", "users", "roles", "audit", "settings", "data_entry"];
 
 type TMaybe = (k: string) => string | null;
 
+const titleCase = (slug: string) => slug.split("_").map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
+
 function moduleLabel(key: string, tMaybe: TMaybe) {
-  return tMaybe(`module.${key}`) ?? key.split("_").map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
+  return tMaybe(`module.${key}`) ?? titleCase(key);
 }
 
 function permLabel(p: PermissionItem, tMaybe: TMaybe) {
-  const known = tMaybe(`perm.${p.code}`);
-  if (known) return known;
-  const action = p.code.split(".")[1] ?? p.code;
-  return action.split("_").map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
+  return tMaybe(`perm.${p.code}`) ?? titleCase(p.code.split(".")[1] ?? p.code);
 }
 
 function toSlug(s: string) {
@@ -56,7 +50,7 @@ function groupByModule(perms: PermissionItem[]) {
   const map = new Map<string, PermissionItem[]>();
   for (const p of perms) {
     const mod = p.code.includes(".") ? p.code.split(".")[0]! : "general";
-    (map.get(mod) ?? (map.set(mod, []), map.get(mod)!)).push(p);
+    map.set(mod, [...(map.get(mod) ?? []), p]);
   }
   const rank = (m: string) => (MODULE_ORDER.includes(m) ? MODULE_ORDER.indexOf(m) : 99);
   return [...map.entries()].sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b));
@@ -91,6 +85,7 @@ export function RolesManager({ canReadAudit }: { canReadAudit: boolean }) {
   const [savedRoles, setSavedRoles] = useState<RoleItem[]>([]);
   const [permissions, setPermissions] = useState<PermissionItem[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditItem[]>([]);
+  const [auditActions, setAuditActions] = useState<string[]>([]);
   const [selectedCode, setSelectedCode] = useState<string>("");
   const [loading, setLoading] = useState(true);
   const [savingCode, setSavingCode] = useState<string | null>(null);
@@ -116,49 +111,43 @@ export function RolesManager({ canReadAudit }: { canReadAudit: boolean }) {
   const [creatingPerm, setCreatingPerm] = useState(false);
   const [permFormError, setPermFormError] = useState("");
 
-  const fetchAll = useCallback(async () => {
-    const [rolesRes, auditRes] = await Promise.all([
+  const load = useCallback(async () => {
+    const getJson = async <T,>(url: string): Promise<T> => (await fetch(url)).json() as Promise<T>;
+    const [rolesRes, audit, cleanup] = await Promise.all([
       fetch("/api/admin/roles"),
-      canReadAudit ? fetch("/api/admin/audit") : Promise.resolve(null),
+      canReadAudit ? getJson<{ logs?: AuditItem[] }>("/api/admin/audit") : null,
+      canReadAudit ? getJson<{ actions?: string[] }>("/api/admin/audit/cleanup") : null,
     ]);
-    return {
-      rolesRes,
-      rolesJson: (await rolesRes.json()) as { roles?: RoleItem[]; permissions?: PermissionItem[]; error?: string },
-      auditJson: auditRes ? ((await auditRes.json()) as { logs?: AuditItem[] }) : { logs: [] },
-    };
+    const json = (await rolesRes.json()) as { roles?: RoleItem[]; permissions?: PermissionItem[]; error?: string };
+    return { ok: rolesRes.ok, json, logs: audit?.logs ?? [], actions: cleanup?.actions ?? [] };
   }, [canReadAudit]);
 
-  const apply = useCallback((rolesJson: { roles?: RoleItem[]; permissions?: PermissionItem[] }, auditJson: { logs?: AuditItem[] }) => {
-    const nextRoles = rolesJson.roles ?? [];
-    setRoles(nextRoles);
-    setSavedRoles(nextRoles);
-    setPermissions(rolesJson.permissions ?? []);
-    setAuditLogs(auditJson.logs ?? []);
-    setSelectedCode((prev) => (nextRoles.some((r) => r.code === prev) ? prev : (nextRoles[0]?.code ?? "")));
-  }, []);
-
-  const reload = useCallback(async () => {
-    try {
-      const { rolesRes, rolesJson, auditJson } = await fetchAll();
-      if (!rolesRes.ok) { setLoadError(rolesJson.error ?? t("couldNotLoad")); return; }
-      setLoadError("");
-      apply(rolesJson, auditJson);
-    } catch { setLoadError(t("noInternet")); }
-    finally { setLoading(false); }
-  }, [fetchAll, apply, t]);
+  /** Fetch everything and show it, unless the screen was closed in the meantime. */
+  const reload = useCallback(
+    (isActive: () => boolean = () => true) =>
+      load()
+        .then(({ ok, json, logs, actions }) => {
+          if (!isActive()) return;
+          if (!ok) { setLoadError(json.error ?? t("couldNotLoad")); return; }
+          const nextRoles = json.roles ?? [];
+          setLoadError("");
+          setRoles(nextRoles);
+          setSavedRoles(nextRoles);
+          setPermissions(json.permissions ?? []);
+          setAuditLogs(logs);
+          setAuditActions(actions);
+          setSelectedCode((prev) => (nextRoles.some((r) => r.code === prev) ? prev : (nextRoles[0]?.code ?? "")));
+        })
+        .catch(() => { if (isActive()) setLoadError(t("noInternet")); })
+        .finally(() => { if (isActive()) setLoading(false); }),
+    [load, t],
+  );
 
   useEffect(() => {
     let active = true;
-    fetchAll()
-      .then(({ rolesRes, rolesJson, auditJson }) => {
-        if (!active) return;
-        if (!rolesRes.ok) { setLoadError(rolesJson.error ?? t("couldNotLoad")); return; }
-        apply(rolesJson, auditJson);
-      })
-      .catch(() => { if (active) setLoadError(t("noInternet")); })
-      .finally(() => { if (active) setLoading(false); });
+    void reload(() => active);
     return () => { active = false; };
-  }, [fetchAll, apply, t]);
+  }, [reload]);
 
   const grouped = useMemo(() => groupByModule(permissions), [permissions]);
   const selectedRole = useMemo(() => roles.find((r) => r.code === selectedCode) ?? roles[0] ?? null, [roles, selectedCode]);
@@ -166,7 +155,6 @@ export function RolesManager({ canReadAudit }: { canReadAudit: boolean }) {
   const dirty = Boolean(selectedRole && savedSelected && !sameSet(selectedRole.permissions, savedSelected.permissions));
 
   function togglePerm(roleCode: string, permCode: string) {
-    if (roleCode === "super_admin" && PROTECTED_SUPER.has(permCode)) return;
     setRoles((prev) => prev.map((r) => r.code !== roleCode ? r : {
       ...r,
       permissions: r.permissions.includes(permCode)
@@ -274,6 +262,7 @@ export function RolesManager({ canReadAudit }: { canReadAudit: boolean }) {
     );
   }
 
+  const actionLabel = (action: string) => tMaybe(`act.${action}`) ?? action.replace(/\./g, " ");
   const isSuper = selectedRole?.code === "super_admin";
 
   return (
@@ -390,7 +379,7 @@ export function RolesManager({ canReadAudit }: { canReadAudit: boolean }) {
             onClick={() => void saveRole(selectedRole)}
             type="button"
           >
-            <LoadingAction loading={savingCode === selectedRole.code}>{savingCode === selectedRole.code ? t("saving") : t("save")}</LoadingAction>
+            {savingCode === selectedRole.code ? t("saving") : t("save")}
           </button>
         </div>
       )}
@@ -403,7 +392,7 @@ export function RolesManager({ canReadAudit }: { canReadAudit: boolean }) {
             {auditLogs.slice(0, 10).map((log) => (
               <div className="s-activity" key={log.id}>
                 <span className="s-activity-text">
-                  <strong>{log.actorName}</strong> {tMaybe(`act.${log.action}`) ?? log.action.replace(/\./g, " ")}
+                  <strong>{log.actorName}</strong> {actionLabel(log.action)}
                   {log.targetName && <> · {log.targetName}</>}
                 </span>
                 <span className="s-activity-time">
@@ -415,11 +404,15 @@ export function RolesManager({ canReadAudit }: { canReadAudit: boolean }) {
         </section>
       )}
 
+      {canReadAudit && (
+        <AuditCleanup actionLabel={actionLabel} actions={auditActions} onDeleted={reload} showToast={showToast} />
+      )}
+
       {/* New role */}
       <Sheet
         footer={
           <button className="s-btn s-btn-primary s-btn-big s-btn-block" disabled={creatingRole} form="role-form" type="submit">
-            <LoadingAction loading={creatingRole}>{creatingRole ? t("creating") : t("createRole")}</LoadingAction>
+            {creatingRole ? t("creating") : t("createRole")}
           </button>
         }
         onClose={closePanel}
@@ -462,7 +455,7 @@ export function RolesManager({ canReadAudit }: { canReadAudit: boolean }) {
       <Sheet
         footer={
           <button className="s-btn s-btn-primary s-btn-big s-btn-block" disabled={creatingPerm} form="perm-form" type="submit">
-            <LoadingAction loading={creatingPerm}>{creatingPerm ? t("creating") : t("createPermission")}</LoadingAction>
+            {creatingPerm ? t("creating") : t("createPermission")}
           </button>
         }
         onClose={closePanel}

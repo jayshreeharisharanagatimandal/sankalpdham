@@ -11,35 +11,18 @@ import {
   Skeleton,
   useFmt,
 } from "@/components/admin/simple-ui";
+import type { Donation } from "@/components/admin/donation-form";
+import type { Expense } from "@/components/admin/expense-form";
 import { FilterBar, useListFilters, type Period } from "@/components/admin/filter-bar";
-import { LoadingAction } from "@/components/admin/loader";
+import { reportUrl } from "@/components/admin/report-url";
 import { useI18n } from "@/lib/i18n/client";
 import { useCachedJson } from "@/lib/use-cached-json";
 import type { MessageKey } from "@/lib/i18n/messages";
 
-type DonationRow = {
-  id: string;
-  donor_name: string;
-  amount: number;
-  mode: string;
-  receipt_no: string | null;
-  notes: string | null;
-  donated_at: string;
-  created_by_name?: string;
-};
+type DonationRow = Pick<Donation, "id" | "donor_name" | "amount" | "mode" | "donated_at" | "created_by_name">;
+type ExpenseRow = Pick<Expense, "id" | "description" | "amount" | "mode" | "expense_at" | "created_by_name">;
 
-type ExpenseRow = {
-  id: string;
-  description: string;
-  amount: number;
-  mode: string;
-  proof_path: string | null;
-  proof_url: string | null;
-  expense_at: string;
-  created_by_name?: string;
-};
-
-type Paged<T> = { items: T[]; total: number; page: number; perPage: number; totalPages: number };
+type Paged<T> = { items: T[]; total: number };
 
 type AnalyticsResponse = {
   summary: {
@@ -55,10 +38,6 @@ type AnalyticsResponse = {
   expenses: Paged<ExpenseRow>;
   error?: string;
 };
-
-
-const PER_PAGE = 20;
-
 
 function periodText(
   period: Period,
@@ -80,8 +59,8 @@ function periodText(
   return t("allTime");
 }
 
-async function fetchAnalytics(params: Record<string, string>) {
-  const res = await fetch(`/api/admin/analytics?${new URLSearchParams(params).toString()}`);
+async function fetchAnalytics(url: string) {
+  const res = await fetch(url);
   const json = (await res.json()) as AnalyticsResponse;
   if (!res.ok) throw new Error(json.error ?? "");
   return json;
@@ -100,20 +79,7 @@ export function AnalyticsBoard() {
   const { t, locale } = useI18n();
   const fmt = useFmt();
 
-
-  const baseParams = (): Record<string, string> => {
-    const p: Record<string, string> = { perPage: String(PER_PAGE) };
-    if (from) p.from = from;
-    if (to) p.to = to;
-    Object.assign(p, filters.params);
-    return p;
-  };
-
-  // First page of results. Same address as Home's "this month", so they share one cached answer.
-  const firstPageUrl = (() => {
-    const p: Record<string, string> = { perPage: String(PER_PAGE), incomePage: "1", expensePage: "1", ...filters.params };
-    return `/api/admin/analytics?${new URLSearchParams(p).toString()}`;
-  })();
+  const firstPageUrl = reportUrl(filters.params);
   const first = useCachedJson<AnalyticsResponse>(firstPageUrl);
   const data = first.data;
   const loading = first.loading;
@@ -128,11 +94,11 @@ export function AnalyticsBoard() {
     try {
       if (which === "in") {
         const next = extra.incomePage + 1;
-        const json = await fetchAnalytics({ ...baseParams(), incomePage: String(next), expensePage: "1" });
+        const json = await fetchAnalytics(reportUrl(filters.params, next, 1));
         setMore({ ...extra, income: [...extra.income, ...json.income.items], incomePage: next });
       } else {
         const next = extra.expensePage + 1;
-        const json = await fetchAnalytics({ ...baseParams(), incomePage: "1", expensePage: String(next) });
+        const json = await fetchAnalytics(reportUrl(filters.params, 1, next));
         setMore({ ...extra, expenses: [...extra.expenses, ...json.expenses.items], expensePage: next });
       }
     } catch {
@@ -239,14 +205,14 @@ export function AnalyticsBoard() {
                 <h3 className="s-group-title">{fmt.day(g.day)}</h3>
                 <div className="s-list">
                   {g.items.map((r) => (
-                  <EntryRow amount={Number(r.amount)} key={r.id} kind="in" subtitle={[fmt.mode(r.mode), r.created_by_name].filter(Boolean).join(" · ")} title={r.donor_name} />
+                    <EntryRow amount={Number(r.amount)} key={r.id} kind="in" subtitle={[fmt.mode(r.mode), r.created_by_name].filter(Boolean).join(" · ")} title={r.donor_name} />
                   ))}
                 </div>
               </section>
             ))}
             {income.length < (data?.income.total ?? 0) && (
               <button className="s-btn s-btn-ghost s-btn-block" disabled={loadingMore} onClick={() => void showMore("in")} type="button">
-                <LoadingAction loading={loadingMore}>{loadingMore ? t("loading") : t("showMore")}</LoadingAction>
+                {loadingMore ? t("loading") : t("showMore")}
               </button>
             )}
           </>
@@ -261,14 +227,14 @@ export function AnalyticsBoard() {
                 <h3 className="s-group-title">{fmt.day(g.day)}</h3>
                 <div className="s-list">
                   {g.items.map((r) => (
-                  <EntryRow amount={Number(r.amount)} key={r.id} kind="out" subtitle={[fmt.mode(r.mode), r.created_by_name].filter(Boolean).join(" · ")} title={r.description} />
+                    <EntryRow amount={Number(r.amount)} key={r.id} kind="out" subtitle={[fmt.mode(r.mode), r.created_by_name].filter(Boolean).join(" · ")} title={r.description} />
                   ))}
                 </div>
               </section>
             ))}
             {expenses.length < (data?.expenses.total ?? 0) && (
               <button className="s-btn s-btn-ghost s-btn-block" disabled={loadingMore} onClick={() => void showMore("out")} type="button">
-                <LoadingAction loading={loadingMore}>{loadingMore ? t("loading") : t("showMore")}</LoadingAction>
+                {loadingMore ? t("loading") : t("showMore")}
               </button>
             )}
           </>
@@ -304,7 +270,6 @@ function AccountBook({
   const fmt = useFmt();
   const rows = Math.max(income.length, expenses.length);
   if (rows === 0) return <EmptyState title={t("nothingPeriod")} />;
-  const shortDate = fmt.shortDay;
 
   return (
     <div className="s-card s-book-wrap">
@@ -325,10 +290,10 @@ function AccountBook({
             const b = expenses[i];
             return (
               <tr key={i}>
-                <td>{a ? shortDate(a.donated_at) : ""}</td>
+                <td>{a ? fmt.shortDay(a.donated_at) : ""}</td>
                 <td>{a?.donor_name ?? ""}</td>
                 <td className="ledger-amt ledger-divider s-in">{a ? formatMoney(Number(a.amount)) : ""}</td>
-                <td>{b ? shortDate(b.expense_at) : ""}</td>
+                <td>{b ? fmt.shortDay(b.expense_at) : ""}</td>
                 <td>{b?.description ?? ""}</td>
                 <td className="ledger-amt s-out">{b ? formatMoney(Number(b.amount)) : ""}</td>
               </tr>

@@ -1,5 +1,3 @@
-const DEFAULT_MAX_BYTES = 50 * 1024; // 50 KB
-
 function loadImage(file: File): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
@@ -32,9 +30,14 @@ function canvasToBlob(canvas: HTMLCanvasElement, quality: number): Promise<Blob>
   });
 }
 
+function toJpegFile(blob: Blob, originalName: string) {
+  const baseName = originalName.replace(/\.[^.]+$/, "") || "proof";
+  return new File([blob], `${baseName}.jpg`, { type: "image/jpeg" });
+}
+
 export async function compressImageToMaxBytes(
   file: File,
-  maxBytes = DEFAULT_MAX_BYTES,
+  maxBytes: number,
 ): Promise<File> {
   if (!file.type.startsWith("image/") || file.size <= maxBytes) {
     return file;
@@ -67,11 +70,7 @@ export async function compressImageToMaxBytes(
         bestBlob = blob;
       }
       if (blob.size <= maxBytes) {
-        const baseName = file.name.replace(/\.[^.]+$/, "") || "proof";
-        return new File([blob], `${baseName}.jpg`, {
-          type: "image/jpeg",
-          lastModified: Date.now(),
-        });
+        return toJpegFile(blob, file.name);
       }
     }
 
@@ -80,9 +79,5 @@ export async function compressImageToMaxBytes(
   }
 
   if (!bestBlob) return file;
-  const baseName = file.name.replace(/\.[^.]+$/, "") || "proof";
-  return new File([bestBlob], `${baseName}.jpg`, {
-    type: "image/jpeg",
-    lastModified: Date.now(),
-  });
+  return toJpegFile(bestBlob, file.name);
 }

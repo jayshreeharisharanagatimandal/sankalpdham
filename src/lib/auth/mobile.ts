@@ -1,11 +1,7 @@
-export const SUPER_ADMIN_MOBILE = "9909520532";
+const SUPER_ADMIN_MOBILE = "9909520532";
 
 export function isSuperAdminMobile(input: string): boolean {
   return normalizeMobile(input) === SUPER_ADMIN_MOBILE;
-}
-
-export function isSuperAdminPhone(phone: string | null | undefined): boolean {
-  return typeof phone === "string" && isSuperAdminMobile(phone);
 }
 
 /**
@@ -14,34 +10,9 @@ export function isSuperAdminPhone(phone: string | null | undefined): boolean {
  * Returns null if the resulting digit count is outside 7..15.
  */
 export function normalizeMobile(input: string): string | null {
-  const digits = input.replace(/[^\d]/g, "");
-  if (!digits) return null;
+  let digits = input.replace(/\D/g, "");
+  if (digits.length === 12 && digits.startsWith("91")) digits = digits.slice(2);
+  else if (digits.length === 11 && digits.startsWith("0")) digits = digits.slice(1);
 
-  let normalized = digits;
-  if (normalized.length === 12 && normalized.startsWith("91")) {
-    normalized = normalized.slice(2);
-  } else if (normalized.length === 11 && normalized.startsWith("0")) {
-    normalized = normalized.slice(1);
-  }
-
-  if (normalized.length < 7 || normalized.length > 15) {
-    return null;
-  }
-  return normalized;
-}
-
-export function mobileToAuthPhone(input: string): string | null {
-  const mobile = normalizeMobile(input);
-  if (!mobile || mobile.length < 10) return null;
-  return mobile.length === 10 ? `+91${mobile}` : `+${mobile}`;
-}
-
-export function extractDisplayMobile(user: {
-  phone?: string | null;
-  user_metadata?: Record<string, unknown>;
-}): string {
-  const phone = user.phone ?? "";
-  if (phone) return normalizeMobile(phone) ?? phone;
-  const metaMobile = user.user_metadata?.mobile;
-  return typeof metaMobile === "string" ? metaMobile.trim() : "";
+  return digits.length >= 7 && digits.length <= 15 ? digits : null;
 }

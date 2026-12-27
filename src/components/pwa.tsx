@@ -55,17 +55,16 @@ export function PwaRegister() {
 }
 
 /** "Install app" button. Shows install help on iPhone, hides itself when not available. */
-export function InstallAppButton({ block = false }: { block?: boolean }) {
+export function InstallAppButton() {
   const { t } = useI18n();
   const state = useSyncExternalStore(subscribe, getState, () => "none" as InstallState);
 
-  if (state === "none") return null;
-  if (state === "installed") return null;
+  if (state === "none" || state === "installed") return null;
   if (state === "ios") return <p className="s-hint">{t("installIos")}</p>;
 
   return (
     <button
-      className={`s-btn s-btn-install${block ? " s-btn-block" : ""}`}
+      className={"s-btn s-btn-install s-btn-block"}
       onClick={async () => {
         if (!deferred) return;
         await deferred.prompt();

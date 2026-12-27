@@ -9,11 +9,12 @@ import {
   EmptyState,
   EntryRow,
   Floating,
+  HistoryRows,
   ListSkeleton,
+  ResultDialog,
   Sheet,
   Skeleton,
   formatMoney,
-  formatTimestamp,
   groupByDay,
   uniqueRecent,
   useFmt,
@@ -27,9 +28,12 @@ type LoadResult = { donations?: Donation[]; total?: number; totalAmount?: number
 
 const LIST_URL = "/api/admin/donations";
 
+/** After saving: refresh this list and anything else showing money (Home, Reports). */
+const refreshLists = () => revalidateMatching("/api/admin/analytics", LIST_URL);
+
 export function DonationsManager({ canWrite, startAdding = false }: { canWrite: boolean; startAdding?: boolean }) {
   const filters = useListFilters("all");
-  const listUrl = Object.keys(filters.params).length ? `${LIST_URL}?${new URLSearchParams(filters.params).toString()}` : LIST_URL;
+  const listUrl = Object.keys(filters.params).length ? `${LIST_URL}?${new URLSearchParams(filters.params)}` : LIST_URL;
   const { data, loading, error: loadError } = useCachedJson<LoadResult>(listUrl);
   const donations = useMemo(() => data?.donations ?? [], [data]);
   const total = data?.total ?? 0;
@@ -39,14 +43,10 @@ export function DonationsManager({ canWrite, startAdding = false }: { canWrite: 
   const [viewing, setViewing] = useState<Donation | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<Donation | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [saveResult, setSaveResult] = useState<{ kind: "success" | "error"; message: string } | null>(null);
   const [toast, showToast] = useToast();
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const fmt = useFmt();
-
-  // After saving: refresh this list and anything else showing money (Home, Reports).
-  const reload = useCallback(async () => {
-    revalidateMatching("/api/admin/analytics", LIST_URL);
-  }, []);
 
   function openAdd() {
     setEditing(null);
@@ -62,14 +62,11 @@ export function DonationsManager({ canWrite, startAdding = false }: { canWrite: 
 
   const closeForm = useCallback(() => setFormOpen(false), []);
   const closeView = useCallback(() => setViewing(null), []);
-  const handleSaved = useCallback(
-    (message: string) => {
-      setFormOpen(false);
-      showToast(message);
-      void reload();
-    },
-    [reload, showToast],
-  );
+  const handleSaved = useCallback((message: string) => {
+    setFormOpen(false);
+    setSaveResult({ kind: "success", message });
+    refreshLists();
+  }, []);
 
   async function handleDelete() {
     if (!confirmDelete) return;
@@ -81,7 +78,7 @@ export function DonationsManager({ canWrite, startAdding = false }: { canWrite: 
       setConfirmDelete(null);
       setViewing(null);
       showToast(t("donationDeleted"));
-      await reload();
+      refreshLists();
     } catch {
       showToast(t("noInternet"), "error");
     } finally {
@@ -89,40 +86,37 @@ export function DonationsManager({ canWrite, startAdding = false }: { canWrite: 
     }
   }
 
-  const filtered = donations;
-
   const donorSuggestions = useMemo(() => uniqueRecent(donations.map((d) => d.donor_name)), [donations]);
-  const groups = groupByDay(filtered, (d) => d.donated_at);
-  const shownTotal = filtered.reduce((s, d) => s + Number(d.amount), 0);
+  const groups = groupByDay(donations, (d) => d.donated_at);
 
   return (
     <div className="s-stack">
       <div className="s-toolbar">
-      <div className="s-summary s-summary-in">
-        <span className="s-summary-icon"><InIcon size={26} /></span>
-        <span className="s-summary-body">
-        <span className="s-summary-label">{filters.active ? t("donationsTotalMatching") : t("allDonationsTotal")}</span>
-        {loading ? (
-          <>
-            <Skeleton height={38} width={170} />
-            <Skeleton height={14} width={90} />
-          </>
-        ) : (
-          <>
-            <span className="s-summary-value">{formatMoney(data?.totalAmount ?? shownTotal)}</span>
-            <span className="s-summary-sub">
-              {total === 1 ? t("entry") : t("entries", { n: total })}
-            </span>
-          </>
-        )}
-        </span>
-      </div>
+        <div className="s-summary s-summary-in">
+          <span className="s-summary-icon"><InIcon size={26} /></span>
+          <span className="s-summary-body">
+            <span className="s-summary-label">{filters.active ? t("donationsTotalMatching") : t("allDonationsTotal")}</span>
+            {loading ? (
+              <>
+                <Skeleton height={38} width={170} />
+                <Skeleton height={14} width={90} />
+              </>
+            ) : (
+              <>
+                <span className="s-summary-value">{formatMoney(data?.totalAmount ?? 0)}</span>
+                <span className="s-summary-sub">
+                  {total === 1 ? t("entry") : t("entries", { n: total })}
+                </span>
+              </>
+            )}
+          </span>
+        </div>
 
-      {canWrite && (
-        <button className="s-btn s-btn-in s-btn-big s-desktop-only" onClick={openAdd} type="button">
-          <PlusIcon /> {t("addDonation")}
-        </button>
-      )}
+        {canWrite && (
+          <button className="s-btn s-btn-in s-btn-big s-desktop-only" onClick={openAdd} type="button">
+            <PlusIcon /> {t("addDonation")}
+          </button>
+        )}
       </div>
 
       <FilterBar filters={filters} placeholder={t("searchDonations")} />
@@ -131,7 +125,7 @@ export function DonationsManager({ canWrite, startAdding = false }: { canWrite: 
 
       {loading ? (
         <ListSkeleton groups={2} rows={3} />
-      ) : filtered.length === 0 ? (
+      ) : donations.length === 0 ? (
         <EmptyState
           text={filters.active ? t("tryDifferent") : canWrite ? t("addFirstDonation") : undefined}
           title={filters.active ? t("nothingFound") : t("noDonations")}
@@ -191,10 +185,7 @@ export function DonationsManager({ canWrite, startAdding = false }: { canWrite: 
               <DetailRow label={t("paidBy")}>{fmt.mode(viewing.mode)}</DetailRow>
               <DetailRow label={t("receiptNo")}>{viewing.receipt_no ?? "—"}</DetailRow>
               <DetailRow label={t("note")}>{viewing.notes ?? "—"}</DetailRow>
-              <DetailRow label={t("createdBy")}>{viewing.created_by_name || t("unknownUser")}</DetailRow>
-              <DetailRow label={t("createdAt")}>{formatTimestamp(viewing.created_at, locale)}</DetailRow>
-              {viewing.updated_by ? <DetailRow label={t("editedBy")}>{viewing.updated_by_name || t("unknownUser")}</DetailRow> : null}
-              {viewing.updated_by ? <DetailRow label={t("editedAt")}>{formatTimestamp(viewing.updated_at, locale)}</DetailRow> : null}
+              <HistoryRows entry={viewing} />
             </div>
           </div>
         )}
@@ -204,6 +195,7 @@ export function DonationsManager({ canWrite, startAdding = false }: { canWrite: 
         editing={editing}
         nameSuggestions={donorSuggestions}
         onClose={closeForm}
+        onSaveFailed={(message) => setSaveResult({ kind: "error", message })}
         onSaved={handleSaved}
         open={formOpen}
       />
@@ -219,6 +211,7 @@ export function DonationsManager({ canWrite, startAdding = false }: { canWrite: 
       />
 
       {toast}
+      {saveResult && <ResultDialog kind={saveResult.kind} message={saveResult.message} onClose={() => setSaveResult(null)} />}
     </div>
   );
 }

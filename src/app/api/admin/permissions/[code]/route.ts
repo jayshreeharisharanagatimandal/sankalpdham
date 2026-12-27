@@ -1,55 +1,19 @@
 import { NextResponse } from "next/server";
-import { getSuperAdminSession, clearAdminSessionCache } from "@/lib/auth/admin";
+import { forbidden, jsonError } from "@/lib/api";
+import { getSuperAdminSession } from "@/lib/auth/admin";
+import { CORE_PERMISSIONS } from "@/lib/auth/permissions";
 import { createDatabaseClient, recordAuditLog } from "@/lib/mongodb";
 
-const CORE_PERMISSIONS = new Set([
-  "dashboard.view",
-  "users.read",
-  "users.manage",
-  "roles.manage",
-  "audit.read",
-  "settings.manage",
-  "data_entry.view",
-  "data_entry.write",
-]);
-
-export async function DELETE(
-  _request: Request,
-  context: { params: Promise<{ code: string }> },
-) {
+export async function DELETE(_request: Request, context: { params: Promise<{ code: string }> }) {
   const session = await getSuperAdminSession();
-  if (!session) {
-    return NextResponse.json({ error: "Forbidden." }, { status: 403 });
-  }
+  if (!session) return forbidden();
 
   const { code } = await context.params;
-  if (CORE_PERMISSIONS.has(code)) {
-    return NextResponse.json(
-      { error: `Core permission "${code}" cannot be deleted.` },
-      { status: 400 },
-    );
-  }
+  if (CORE_PERMISSIONS.has(code)) return jsonError(`Core permission "${code}" cannot be deleted.`, 400);
 
-  const admin = createDatabaseClient();
-  const { error } = await admin
-    .from("admin_permissions")
-    .delete()
-    .eq("code", code);
+  const { error } = await createDatabaseClient().from("admin_permissions").delete().eq("code", code);
+  if (error) return jsonError("Failed to delete permission.", 500);
 
-  if (error) {
-    return NextResponse.json(
-      { error: "Failed to delete permission." },
-      { status: 500 },
-    );
-  }
-
-  await recordAuditLog({
-    actorId: session.userId,
-    action: "permission.deleted",
-    details: { code },
-  });
-
-  clearAdminSessionCache();
-
+  await recordAuditLog({ actorId: session.userId, action: "permission.deleted", details: { code } });
   return NextResponse.json({ ok: true });
 }

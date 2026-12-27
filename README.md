@@ -18,3 +18,9 @@ Donation and expense permissions are scoped by default: `donations.view` and `ex
 Add `MONGODB_URI`, `MONGODB_DB`, `ADMIN_MOBILE`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`, and the three `CLOUDINARY_*` variables from `.env.example`. Add `NEXT_PUBLIC_SITE_URL` for your deployed URL. Keep database credentials and admin password server-only; never prefix them with `NEXT_PUBLIC_`.
 
 Run `npm run seed:admin` locally against the production Atlas database once after creating it. Do not run this from a public deployment build.
+
+## Speed
+
+`vercel.json` runs the server in Mumbai (`bom1`). Keep it in the same region as the MongoDB Atlas cluster: every query travels between the two, so a distant region makes each page several seconds slower.
+
+Database indexes are created by `npm run seed:admin`, or on their own with `npm run db:indexes`.

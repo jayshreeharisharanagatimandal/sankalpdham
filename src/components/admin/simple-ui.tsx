@@ -1,25 +1,23 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { AlertIcon, CheckIcon, CloseIcon } from "@/components/admin/icons";
-import { LoadingAction } from "@/components/admin/loader";
 import { useI18n } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/messages";
 
 /* ─── Formatting ─────────────────────────────────────────────── */
 
-export function formatMoney(n: number) {
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 2,
-  }).format(n);
-}
+const RUPEES = new Intl.NumberFormat("en-IN", {
+  style: "currency",
+  currency: "INR",
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 2,
+});
 
-export function formatTimestamp(value: string | null | undefined, locale: string) {
+export const formatMoney = (n: number) => RUPEES.format(n);
+
+function formatTimestamp(value: string | null | undefined, locale: string) {
   if (!value) return "—";
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return "—";
@@ -31,9 +29,9 @@ export function localISO(d = new Date()) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-export function daysAgoISO(days: number) {
+function yesterdayISO() {
   const d = new Date();
-  d.setDate(d.getDate() - days);
+  d.setDate(d.getDate() - 1);
   return localISO(d);
 }
 
@@ -46,11 +44,10 @@ const MODE_VALUES = ["offline", "upi", "online", "cheque", "bank_transfer"] as c
 export function useFmt() {
   const { t, locale } = useI18n();
   return {
-    money: formatMoney,
     day(iso: string) {
       const day = iso.slice(0, 10);
       if (day === localISO()) return t("today");
-      if (day === daysAgoISO(1)) return t("yesterday");
+      if (day === yesterdayISO()) return t("yesterday");
       const [y, m, d] = day.split("-").map(Number);
       return new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric" }).format(new Date(y, m - 1, d));
     },
@@ -62,7 +59,6 @@ export function useFmt() {
       return (MODE_VALUES as readonly string[]).includes(mode) ? t(`mode.${mode}` as MessageKey) : mode;
     },
     modeOptions: MODE_VALUES.map((v) => ({ value: v as string, label: t(`mode.${v}` as MessageKey) })),
-    locale,
   };
 }
 
@@ -114,6 +110,7 @@ export function Sheet({
   children: ReactNode;
   footer?: ReactNode;
 }) {
+  const { t } = useI18n();
   useEffect(() => {
     if (!open) return;
     const prev = document.body.style.overflow;
@@ -127,12 +124,7 @@ export function Sheet({
   }, [open, onClose]);
 
   if (!open) return null;
-  return toBody(<SheetBody footer={footer} onClose={onClose} title={title}>{children}</SheetBody>);
-}
-
-function SheetBody({ title, onClose, children, footer }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode }) {
-  const { t } = useI18n();
-  return (
+  return toBody(
     <div className="s-overlay" onClick={onClose} role="presentation">
       <div
         aria-label={title}
@@ -150,7 +142,7 @@ function SheetBody({ title, onClose, children, footer }: { title: string; onClos
         <div className="s-sheet-body">{children}</div>
         {footer && <div className="s-sheet-foot">{footer}</div>}
       </div>
-    </div>
+    </div>,
   );
 }
 
@@ -175,20 +167,9 @@ export function ConfirmDialog({
   onConfirm: () => void;
   onCancel: () => void;
 }) {
+  const { t } = useI18n();
   if (!open) return null;
   return toBody(
-    <ConfirmBody busy={busy} busyLabel={busyLabel} confirmLabel={confirmLabel} message={message} onCancel={onCancel} onConfirm={onConfirm} title={title} />,
-  );
-}
-
-function ConfirmBody({
-  title, message, confirmLabel, busy, busyLabel, onConfirm, onCancel,
-}: {
-  title: string; message: ReactNode; confirmLabel: string; busy?: boolean; busyLabel?: string;
-  onConfirm: () => void; onCancel: () => void;
-}) {
-  const { t } = useI18n();
-  return (
     <div className="s-overlay s-overlay-center" onClick={onCancel} role="presentation">
       <div aria-modal="true" className="s-confirm" onClick={(e) => e.stopPropagation()} role="alertdialog">
         <div className="s-confirm-icon"><AlertIcon size={28} /></div>
@@ -199,11 +180,53 @@ function ConfirmBody({
             {t("noKeep")}
           </button>
           <button className="s-btn s-btn-danger" disabled={busy} onClick={onConfirm} type="button">
-            <LoadingAction loading={Boolean(busy)}>{busy ? (busyLabel ?? t("deleting")) : confirmLabel}</LoadingAction>
+            {busy ? (busyLabel ?? t("deleting")) : confirmLabel}
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+  );
+}
+
+export function ResultDialog({
+  kind,
+  message,
+  onClose,
+}: {
+  kind: "success" | "error";
+  message: string;
+  onClose: () => void;
+}) {
+  const { t } = useI18n();
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const success = kind === "success";
+  return (
+    <Floating>
+      <div className="s-overlay s-overlay-center" onClick={onClose} role="presentation">
+        <div
+          aria-modal="true"
+          className={`s-result-dialog s-result-dialog-${kind}`}
+          onClick={(event) => event.stopPropagation()}
+          role="alertdialog"
+        >
+          <div className="s-result-dialog-icon">
+            {success ? <CheckIcon size={42} /> : <CloseIcon size={38} />}
+          </div>
+          <h2 className="s-result-dialog-title">{t(success ? "savedSuccessfully" : "notSavedTitle")}</h2>
+          <p className="s-result-dialog-message">{message}</p>
+          <button autoFocus className="s-btn s-btn-primary s-result-dialog-button" onClick={onClose} type="button">
+            {t("okay")}
+          </button>
+        </div>
+      </div>
+    </Floating>
   );
 }
 
@@ -332,7 +355,7 @@ export function ChoiceChips({
 export function DatePicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const { t } = useI18n();
   const today = localISO();
-  const yesterday = daysAgoISO(1);
+  const yesterday = yesterdayISO();
   const [custom, setCustom] = useState(value !== today && value !== yesterday);
   const choice = custom ? "other" : value === today ? "today" : "yesterday";
 
@@ -439,17 +462,15 @@ export function Skeleton({
   width = "100%",
   height = 16,
   round = false,
-  className = "",
 }: {
   width?: number | string;
   height?: number | string;
   round?: boolean;
-  className?: string;
 }) {
   return (
     <span
       aria-hidden="true"
-      className={`s-skel${round ? " s-skel-round" : ""} ${className}`}
+      className={`s-skel${round ? " s-skel-round" : ""}`}
       style={{ width, height }}
     />
   );
@@ -488,17 +509,15 @@ export function EntryRow({
   subtitle,
   amount,
   onClick,
-  href,
 }: {
   kind: "in" | "out";
   title: string;
   subtitle: string;
   amount: number;
   onClick?: () => void;
-  href?: string;
 }) {
-  const inner = (
-    <>
+  return (
+    <button className="s-entry" disabled={!onClick} onClick={onClick} type="button">
       <span className={`s-entry-avatar s-entry-avatar-${kind}`}>{title.trim().charAt(0).toUpperCase() || "?"}</span>
       <span className="s-entry-text">
         <span className="s-entry-title">{title}</span>
@@ -507,12 +526,6 @@ export function EntryRow({
       <span className={`s-entry-amount s-${kind}`}>
         {kind === "in" ? "+" : "−"} {formatMoney(amount)}
       </span>
-    </>
-  );
-  if (href) return <Link className="s-entry" href={href}>{inner}</Link>;
-  return (
-    <button className="s-entry" disabled={!onClick} onClick={onClick} type="button">
-      {inner}
     </button>
   );
 }
@@ -532,5 +545,30 @@ export function DetailRow({ label, children }: { label: string; children: ReactN
       <span className="s-detail-label">{label}</span>
       <span className="s-detail-value">{children}</span>
     </div>
+  );
+}
+
+type EntryHistory = {
+  created_at: string;
+  created_by_name?: string;
+  updated_by?: string | null;
+  updated_by_name?: string | null;
+  updated_at?: string | null;
+};
+
+/** Who recorded an entry and, if it was changed, who changed it last. */
+export function HistoryRows({ entry }: { entry: EntryHistory }) {
+  const { t, locale } = useI18n();
+  return (
+    <>
+      <DetailRow label={t("createdBy")}>{entry.created_by_name || t("unknownUser")}</DetailRow>
+      <DetailRow label={t("createdAt")}>{formatTimestamp(entry.created_at, locale)}</DetailRow>
+      {entry.updated_by && (
+        <>
+          <DetailRow label={t("editedBy")}>{entry.updated_by_name || t("unknownUser")}</DetailRow>
+          <DetailRow label={t("editedAt")}>{formatTimestamp(entry.updated_at, locale)}</DetailRow>
+        </>
+      )}
+    </>
   );
 }

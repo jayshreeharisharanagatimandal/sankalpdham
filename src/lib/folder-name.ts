@@ -17,3 +17,14 @@ export function pickFolderName(folder: MultilingualFolder, lang: Lang): string {
   if (lang === "hi") return hi || fallback || en || gu;
   return en || fallback || gu || hi;
 }
+
+const textOrNull = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : null);
+
+/** The folder fields from a submitted form, or null when no name was given in any language. */
+export function readFolder(body: Record<string, unknown>) {
+  const name_en = textOrNull(body.name_en);
+  const name_gu = textOrNull(body.name_gu);
+  const name_hi = textOrNull(body.name_hi);
+  const name = name_en ?? name_gu ?? name_hi ?? textOrNull(body.name);
+  return name ? { name, name_en, name_gu, name_hi, description: textOrNull(body.description) } : null;
+}
