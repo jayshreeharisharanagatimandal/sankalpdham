@@ -43,14 +43,20 @@ const MODE_VALUES = ["offline", "upi", "online", "cheque", "bank_transfer"] as c
  */
 export function useFmt() {
   const { t, locale } = useI18n();
+  const dayName = (iso: string) => {
+    const day = iso.slice(0, 10);
+    return day === localISO() ? t("today") : day === yesterdayISO() ? t("yesterday") : "";
+  };
+  const date = (iso: string) => {
+    const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
+    return new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric" }).format(new Date(y, m - 1, d));
+  };
   return {
-    day(iso: string) {
-      const day = iso.slice(0, 10);
-      if (day === localISO()) return t("today");
-      if (day === yesterdayISO()) return t("yesterday");
-      const [y, m, d] = day.split("-").map(Number);
-      return new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric" }).format(new Date(y, m - 1, d));
-    },
+    date,
+    /** "Today", "Yesterday" or the date. */
+    day: (iso: string) => dayName(iso) || date(iso),
+    /** "Today · 27 Dec 2026", or just the date for other days. */
+    dayWithDate: (iso: string) => [dayName(iso), date(iso)].filter(Boolean).join(" · "),
     shortDay(iso: string) {
       const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
       return new Intl.DateTimeFormat(locale, { day: "2-digit", month: "short" }).format(new Date(y, m - 1, d));
@@ -354,6 +360,7 @@ export function ChoiceChips({
 
 export function DatePicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const { t } = useI18n();
+  const fmt = useFmt();
   const today = localISO();
   const yesterday = yesterdayISO();
   const [custom, setCustom] = useState(value !== today && value !== yesterday);
@@ -369,9 +376,9 @@ export function DatePicker({ value, onChange }: { value: string; onChange: (v: s
           else setCustom(true);
         }}
         options={[
-          { value: "today", label: t("today") },
-          { value: "yesterday", label: t("yesterday") },
-          { value: "other", label: t("otherDate") },
+          { value: "today", label: fmt.dayWithDate(today) },
+          { value: "yesterday", label: fmt.dayWithDate(yesterday) },
+          { value: "other", label: custom && value ? `${t("otherDate")} · ${fmt.date(value)}` : t("otherDate") },
         ]}
         value={choice}
       />

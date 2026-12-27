@@ -341,7 +341,7 @@ export function FolderDetail({
                   {viewing.kind === "in" ? "+" : "−"} {formatMoney(viewing.amount)}
                 </span>
               </DetailRow>
-              <DetailRow label={t("date")}>{fmt.day(viewing.date)}</DetailRow>
+              <DetailRow label={t("date")}>{fmt.dayWithDate(viewing.date)}</DetailRow>
               <DetailRow label={t("howPaid")}>{fmt.mode(viewing.mode)}</DetailRow>
               <HistoryRows entry={viewing.raw} />
               {viewing.kind === "in" && viewing.raw.receipt_no && (

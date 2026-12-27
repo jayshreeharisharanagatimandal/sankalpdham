@@ -181,7 +181,7 @@ export function DonationsManager({ canWrite, startAdding = false }: { canWrite: 
               <span className="s-detail-name">{viewing.donor_name}</span>
             </div>
             <div className="s-details">
-              <DetailRow label={t("date")}>{fmt.day(viewing.donated_at)}</DetailRow>
+              <DetailRow label={t("date")}>{fmt.dayWithDate(viewing.donated_at)}</DetailRow>
               <DetailRow label={t("paidBy")}>{fmt.mode(viewing.mode)}</DetailRow>
               <DetailRow label={t("receiptNo")}>{viewing.receipt_no ?? "—"}</DetailRow>
               <DetailRow label={t("note")}>{viewing.notes ?? "—"}</DetailRow>
